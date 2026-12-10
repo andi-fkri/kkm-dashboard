@@ -1,10 +1,11 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
+import html2canvas from 'html2canvas';
 import {
   AlertOctagon,
   Check,
   CheckCircle2,
   Copy,
-  MessageSquareShare,
+  ImageDown,
   ShieldAlert
 } from 'lucide-react';
 import { buildWhatsAppReminder, formatDateId } from '../utils/analytics';
@@ -18,6 +19,8 @@ export default function ReminderPanel({
   updatingId
 }) {
   const [copiedKey, setCopiedKey] = useState('');
+  const [isDownloading, setIsDownloading] = useState(false);
+  const panelRef = useRef(null);
 
   // Kelompokkan item merah per CSR untuk tombol Copy Reminder WA per CSR
   const groupedByCsr = useMemo(() => {
@@ -42,17 +45,33 @@ export default function ReminderPanel({
     }
   };
 
-  const handleCopyAllWa = async () => {
-    if (groupedByCsr.length === 0) return;
-    const combined = groupedByCsr
-      .map(([csr, items]) => buildWhatsAppReminder(csr, items))
-      .join('\n\n────────────────────────\n\n');
+  const handleDownloadWarningImage = async () => {
+    if (!panelRef.current || isDownloading) return;
+    setIsDownloading(true);
     try {
-      await navigator.clipboard.writeText(combined);
-      setCopiedKey('ALL');
-      setTimeout(() => setCopiedKey(''), 2500);
-    } catch {
-      window.prompt('Salin semua pesan WhatsApp Reminder berikut:', combined);
+      const canvas = await html2canvas(panelRef.current, {
+        scale: 2,
+        useCORS: true,
+        backgroundColor: '#ffffff',
+        scrollX: 0,
+        scrollY: -window.scrollY
+      });
+      const dataUrl = canvas.toDataURL('image/png');
+      const now = new Date();
+      const dd = String(now.getDate()).padStart(2, '0');
+      const mm = String(now.getMonth() + 1).padStart(2, '0');
+      const yyyy = now.getFullYear();
+
+      const link = document.createElement('a');
+      link.href = dataUrl;
+      link.download = `warning-kkm-grapari-manado-${dd}-${mm}-${yyyy}.png`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    } catch (err) {
+      window.alert(`Gagal membuat gambar warning: ${err?.message || err}`);
+    } finally {
+      setIsDownloading(false);
     }
   };
 
@@ -90,7 +109,7 @@ export default function ReminderPanel({
   }
 
   return (
-    <section className="overflow-hidden rounded-2xl border border-red-200 bg-white shadow-sm">
+    <section ref={panelRef} className="overflow-hidden rounded-2xl border border-red-200 bg-white shadow-sm">
       {/* Banner Peringatan Prioritas */}
       <div className="flex flex-col gap-3 border-b border-red-200 bg-gradient-to-r from-[#ec2028] to-[#b91c1c] px-5 py-4 text-white sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-start gap-3">
@@ -123,20 +142,13 @@ export default function ReminderPanel({
 
         <button
           type="button"
-          onClick={handleCopyAllWa}
-          className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-white px-3.5 py-2 text-xs font-bold text-[#ec2028] shadow-sm transition hover:bg-red-50"
+          data-html2canvas-ignore="true"
+          disabled={isDownloading}
+          onClick={handleDownloadWarningImage}
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-white px-3.5 py-2 text-xs font-bold text-[#ec2028] shadow-sm transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-70"
         >
-          {copiedKey === 'ALL' ? (
-            <>
-              <Check className="h-4 w-4 text-emerald-600" />
-              <span className="text-emerald-700">Semua Reminder Tersalin!</span>
-            </>
-          ) : (
-            <>
-              <MessageSquareShare className="h-4 w-4" />
-              <span>Copy Semua Reminder WA</span>
-            </>
-          )}
+          <ImageDown className="h-4 w-4" />
+          <span>{isDownloading ? 'Membuat Gambar...' : 'Download Warning (Gambar)'}</span>
         </button>
       </div>
 
