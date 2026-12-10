@@ -1,0 +1,254 @@
+import React, { useMemo, useState } from 'react';
+import {
+  AlertOctagon,
+  Check,
+  CheckCircle2,
+  Copy,
+  MessageSquareShare,
+  ShieldAlert
+} from 'lucide-react';
+import { buildWhatsAppReminder, formatDateId } from '../utils/analytics';
+
+export default function ReminderPanel({
+  pendingItems,
+  totalPendingAll = pendingItems.length,
+  onResetFilters,
+  isAdmin,
+  onMarkDone,
+  updatingId
+}) {
+  const [copiedKey, setCopiedKey] = useState('');
+
+  // Kelompokkan item merah per CSR untuk tombol Copy Reminder WA per CSR
+  const groupedByCsr = useMemo(() => {
+    const map = {};
+    for (const item of pendingItems) {
+      const csr = item.csrAlias || item.sheetName || 'CSR';
+      if (!map[csr]) map[csr] = [];
+      map[csr].push(item);
+    }
+    return Object.entries(map).sort((a, b) => b[1].length - a[1].length);
+  }, [pendingItems]);
+
+  const handleCopyWa = async (csrName, items) => {
+    const text = buildWhatsAppReminder(csrName, items);
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedKey(csrName);
+      setTimeout(() => setCopiedKey(''), 2500);
+    } catch {
+      // Fallback prompt jika clipboard API dibatasi
+      window.prompt('Salin pesan WhatsApp Reminder berikut:', text);
+    }
+  };
+
+  const handleCopyAllWa = async () => {
+    if (groupedByCsr.length === 0) return;
+    const combined = groupedByCsr
+      .map(([csr, items]) => buildWhatsAppReminder(csr, items))
+      .join('\n\n────────────────────────\n\n');
+    try {
+      await navigator.clipboard.writeText(combined);
+      setCopiedKey('ALL');
+      setTimeout(() => setCopiedKey(''), 2500);
+    } catch {
+      window.prompt('Salin semua pesan WhatsApp Reminder berikut:', combined);
+    }
+  };
+
+  if (pendingItems.length === 0) {
+    return (
+      <section className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 shadow-sm">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-600 text-white">
+              <CheckCircle2 className="h-5 w-5" />
+            </div>
+            <div>
+              <h2 className="text-sm font-bold text-emerald-900">
+                Tidak Ada Berkas KKM Belum Lengkap pada Filter Aktif
+              </h2>
+              <p className="text-xs text-emerald-700">
+                {totalPendingAll > 0
+                  ? `Terdapat ${totalPendingAll} berkas merah di luar filter saat ini.`
+                  : 'Seluruh dokumen pada filter aktif sudah lengkap dan berstatus DONE.'}
+              </p>
+            </div>
+          </div>
+          {totalPendingAll > 0 && onResetFilters && (
+            <button
+              type="button"
+              onClick={onResetFilters}
+              className="self-start rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-emerald-800 sm:self-auto"
+            >
+              Tampilkan Semua ({totalPendingAll})
+            </button>
+          )}
+        </div>
+      </section>
+    );
+  }
+
+  return (
+    <section className="overflow-hidden rounded-2xl border border-red-200 bg-white shadow-sm">
+      {/* Banner Peringatan Prioritas */}
+      <div className="flex flex-col gap-3 border-b border-red-200 bg-gradient-to-r from-[#ec2028] to-[#b91c1c] px-5 py-4 text-white sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-start gap-3">
+          <div className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/15 backdrop-blur">
+            <AlertOctagon className="h-5 w-5 text-white" />
+          </div>
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-base font-extrabold tracking-tight">
+                Warning & Reminder Berkas Belum Lengkap
+              </h2>
+              <span className="rounded-full bg-white px-2.5 py-0.5 text-xs font-extrabold text-[#ec2028]">
+                {pendingItems.length} Berkas Merah
+              </span>
+              {totalPendingAll > pendingItems.length && (
+                <button
+                  type="button"
+                  onClick={onResetFilters}
+                  className="rounded-full bg-white/20 px-2.5 py-0.5 text-[11px] font-semibold text-white underline-offset-2 transition hover:bg-white/30 hover:underline"
+                >
+                  dari total {totalPendingAll} di Spreadsheet (Tampilkan Semua)
+                </button>
+              )}
+            </div>
+            <p className="mt-0.5 text-xs text-red-100">
+              Daftar sel kolom C (MSSISDN) berwarna merah yang memerlukan tindak lanjut segera dari CSR.
+            </p>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={handleCopyAllWa}
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-white px-3.5 py-2 text-xs font-bold text-[#ec2028] shadow-sm transition hover:bg-red-50"
+        >
+          {copiedKey === 'ALL' ? (
+            <>
+              <Check className="h-4 w-4 text-emerald-600" />
+              <span className="text-emerald-700">Semua Reminder Tersalin!</span>
+            </>
+          ) : (
+            <>
+              <MessageSquareShare className="h-4 w-4" />
+              <span>Copy Semua Reminder WA</span>
+            </>
+          )}
+        </button>
+      </div>
+
+      {/* Tombol Quick Copy Reminder WA per CSR */}
+      <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 bg-red-50/40 px-5 py-3">
+        <span className="text-xs font-bold text-slate-600">Copy Reminder WA per CSR:</span>
+        {groupedByCsr.map(([csr, items]) => {
+          const isCopied = copiedKey === csr;
+          return (
+            <button
+              key={csr}
+              type="button"
+              onClick={() => handleCopyWa(csr, items)}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${
+                isCopied
+                  ? 'bg-emerald-600 text-white'
+                  : 'border border-red-200 bg-white text-slate-700 hover:border-red-300 hover:bg-red-50 hover:text-[#ec2028]'
+              }`}
+            >
+              {isCopied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+              <span>
+                {csr} ({items.length})
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Tabel Prioritas Berkas Merah */}
+      <div className="overflow-x-auto">
+        <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
+          <thead className="bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+            <tr>
+              <th className="px-4 py-3">CSR</th>
+              <th className="px-4 py-3">MSISDN (Status Merah)</th>
+              <th className="px-4 py-3">Case</th>
+              <th className="px-4 py-3">Kekurangan Dokumen (Catatan)</th>
+              <th className="px-4 py-3">Tgl Dikembalikan</th>
+              <th className="px-4 py-3">Umur Pending</th>
+              <th className="px-4 py-3 text-right">Aksi</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100 bg-white">
+            {pendingItems.map((item) => {
+              const csrName = item.csrAlias || item.sheetName;
+              const isUpdating = updatingId === item.id;
+              const ageDays = item.ageDays ?? 0;
+
+              return (
+                <tr key={item.id} className="transition hover:bg-red-50/30">
+                  <td className="whitespace-nowrap px-4 py-3 font-bold text-slate-900">
+                    {csrName}
+                  </td>
+                  <td className="whitespace-nowrap px-4 py-3">
+                    <span className="inline-flex items-center gap-1.5 rounded-md bg-[#ea4335] px-2.5 py-1 font-mono text-xs font-bold text-white shadow-xs">
+                      <ShieldAlert className="h-3.5 w-3.5" />
+                      {item.msisdn}
+                    </span>
+                  </td>
+                  <td className="whitespace-nowrap px-4 py-3 font-medium text-slate-700">
+                    {item.caseType || '-'}
+                  </td>
+                  <td className="max-w-xs px-4 py-3 text-slate-700">
+                    {item.catatan || <span className="italic text-slate-400">Tidak ada catatan</span>}
+                  </td>
+                  <td className="whitespace-nowrap px-4 py-3 text-slate-600">
+                    {formatDateId(item.tglDikembalikan)}
+                  </td>
+                  <td className="whitespace-nowrap px-4 py-3">
+                    <span
+                      className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                        ageDays >= 7
+                          ? 'bg-rose-100 text-rose-800'
+                          : ageDays >= 3
+                            ? 'bg-amber-100 text-amber-800'
+                            : 'bg-slate-100 text-slate-700'
+                      }`}
+                    >
+                      {ageDays} hari
+                    </span>
+                  </td>
+                  <td className="whitespace-nowrap px-4 py-3 text-right">
+                    <div className="flex items-center justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleCopyWa(csrName, groupedByCsr.find(([c]) => c === csrName)?.[1] || [item])}
+                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 transition hover:bg-slate-50"
+                        title={`Copy Reminder WA untuk ${csrName}`}
+                      >
+                        <Copy className="h-3 w-3" />
+                        <span>WA</span>
+                      </button>
+
+                      {isAdmin && (
+                        <button
+                          type="button"
+                          disabled={isUpdating}
+                          onClick={() => onMarkDone(item)}
+                          className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-[11px] font-bold text-white transition hover:bg-emerald-700 disabled:opacity-60"
+                        >
+                          <CheckCircle2 className="h-3.5 w-3.5" />
+                          <span>{isUpdating ? 'Menyimpan...' : 'Tandai Selesai'}</span>
+                        </button>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}

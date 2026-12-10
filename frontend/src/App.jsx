@@ -1,0 +1,396 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { AlertCircle, CheckCircle2, Info } from 'lucide-react';
+import Header from './components/Header';
+import FilterBar from './components/FilterBar';
+import KpiCards from './components/KpiCards';
+import ChartsSection from './components/ChartsSection';
+import ReminderPanel from './components/ReminderPanel';
+import CoachingTable from './components/CoachingTable';
+import TransactionsTable from './components/TransactionsTable';
+import InputFindingModal from './components/InputFindingModal';
+import LoginPinModal from './components/LoginPinModal';
+import SettingsModal from './components/SettingsModal';
+import { COMMON_CASES, DEFAULT_FOS_NAME, LOGIN_ACCOUNTS, STORAGE_KEYS } from './config/constants';
+import {
+  createKkmFinding,
+  fetchKkmData,
+  getGasWebAppUrl,
+  markKkmDone,
+  setGasWebAppUrl
+} from './services/kkmApi';
+import {
+  calcSlaDays,
+  computeDashboardStats,
+  getMonthNameFromIso,
+  isAllowedCaseCode
+} from './utils/analytics';
+
+export default function App() {
+  const [records, setRecords] = useState([]);
+  const [sheetStats, setSheetStats] = useState([]);
+  const [sheetMeta, setSheetMeta] = useState({
+    csrFullNames: {},
+    csrOptions: [],
+    caseOptions: []
+  });
+  const [connectionMode, setConnectionMode] = useState('demo');
+  const [lastSyncedAt, setLastSyncedAt] = useState(null);
+  const [isSyncing, setIsSyncing] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [updatingId, setUpdatingId] = useState('');
+  const [toast, setToast] = useState(null);
+
+  const [currentAccountId, setCurrentAccountId] = useState(() => {
+    try {
+      const savedId = localStorage.getItem(STORAGE_KEYS.AUTH_ACCOUNT);
+      if (savedId && LOGIN_ACCOUNTS.some((a) => a.id === savedId)) {
+        return savedId;
+      }
+      return localStorage.getItem(STORAGE_KEYS.AUTH_ROLE) === 'admin' ? 'werren' : '';
+    } catch {
+      return '';
+    }
+  });
+
+  const currentAccount = useMemo(
+    () => LOGIN_ACCOUNTS.find((a) => a.id === currentAccountId) || null,
+    [currentAccountId]
+  );
+
+  const role = currentAccount ? 'admin' : 'viewer';
+  const fosName = currentAccount?.defaultFos || DEFAULT_FOS_NAME;
+
+  const [filters, setFilters] = useState({
+    month: 'ALL',
+    csr: 'ALL',
+    fos: 'ALL',
+    status: 'ALL'
+  });
+
+  const [showLoginModal, setShowLoginModal] = useState(false);
+  const [showInputModal, setShowInputModal] = useState(false);
+  const [showSettingsModal, setShowSettingsModal] = useState(false);
+
+  const showToast = useCallback((type, message) => {
+    setToast({ type, message });
+    setTimeout(() => {
+      setToast((prev) => (prev?.message === message ? null : prev));
+    }, 4500);
+  }, []);
+
+  const loadData = useCallback(
+    async (silent = false) => {
+      setIsSyncing(true);
+      try {
+        const result = await fetchKkmData();
+        setRecords(result.data);
+        setSheetStats(result.sheetStats || []);
+        setSheetMeta(result.meta || { csrFullNames: {}, csrOptions: [], caseOptions: [] });
+        setConnectionMode(result.mode);
+        setLastSyncedAt(result.syncedAt);
+        if (!silent) {
+          showToast(
+            'success',
+            result.mode === 'live'
+              ? `Berhasil sinkronisasi ${result.data.length} data dari Google Sheets.`
+              : `Memuat ${result.data.length} data simulasi (Mode Demo).`
+          );
+        }
+      } catch (err) {
+        showToast('error', err.message || 'Gagal mengambil data KKM.');
+      } finally {
+        setIsSyncing(false);
+      }
+    },
+    [showToast]
+  );
+
+  useEffect(() => {
+    loadData(true);
+  }, [loadData]);
+
+  const filteredRecords = useMemo(() => {
+    return records.filter((r) => {
+      const recordMonth = (r.bulan || getMonthNameFromIso(r.tglBerkas) || '').toUpperCase();
+      if (filters.month !== 'ALL' && recordMonth !== filters.month) {
+        return false;
+      }
+      const csr = r.csrAlias || r.sheetName || '';
+      if (filters.csr !== 'ALL' && csr.toLowerCase() !== filters.csr.toLowerCase()) {
+        return false;
+      }
+      const fos = String(r.fos || '').trim();
+      if (filters.fos !== 'ALL' && fos.toLowerCase() !== filters.fos.toLowerCase()) {
+        return false;
+      }
+      if (filters.status === 'PENDING' && !r.isRed) {
+        return false;
+      }
+      if (filters.status === 'DONE' && r.isRed) {
+        return false;
+      }
+      return true;
+    });
+  }, [records, filters]);
+
+  const stats = useMemo(() => computeDashboardStats(filteredRecords), [filteredRecords]);
+  const totalPendingAll = useMemo(() => records.filter((r) => Boolean(r.isRed)).length, [records]);
+
+  const csrFullNames = useMemo(() => {
+    const map = { ...(sheetMeta?.csrFullNames || {}) };
+    for (const r of records) {
+      const alias = r.csrAlias || r.sheetName;
+      const full = String(r.petugasCsr || '').trim();
+      if (alias && full && (!map[alias] || full.length > map[alias].length)) {
+        map[alias] = full;
+      }
+    }
+    return map;
+  }, [records, sheetMeta]);
+
+  const csrOptions = useMemo(() => {
+    const seen = new Set();
+    const list = [];
+    const add = (val) => {
+      const v = String(val || '').trim();
+      if (v && !seen.has(v)) {
+        seen.add(v);
+        list.push(v);
+      }
+    };
+    (sheetMeta?.csrOptions || []).forEach(add);
+    Object.values(csrFullNames).forEach(add);
+    records.forEach((r) => add(r.petugasCsr));
+    return list;
+  }, [records, sheetMeta, csrFullNames]);
+
+  const caseOptions = useMemo(() => {
+    const seenNormalized = new Set();
+    const list = [];
+    const normalizeKey = (v) => String(v || '').trim().replace(/\s+/g, ' ').toLowerCase();
+    const add = (val) => {
+      const v = String(val || '').trim();
+      const key = normalizeKey(v);
+      if (v && isAllowedCaseCode(v) && !seenNormalized.has(key)) {
+        seenNormalized.add(key);
+        list.push(v);
+      }
+    };
+    // Prioritaskan pilihan dropdown langsung dari Google Spreadsheet, lalu lengkapi dengan daftar standar
+    (sheetMeta?.caseOptions || []).forEach(add);
+    COMMON_CASES.forEach(add);
+    return list;
+  }, [sheetMeta]);
+
+  const handleChangeFilter = (key, value) => {
+    setFilters((prev) => ({ ...prev, [key]: value }));
+  };
+
+  const handleResetFilters = () => {
+    setFilters({ month: 'ALL', csr: 'ALL', fos: 'ALL', status: 'ALL' });
+  };
+
+  const handleLoginSuccess = (account) => {
+    setCurrentAccountId(account.id);
+    try {
+      localStorage.setItem(STORAGE_KEYS.AUTH_ROLE, 'admin');
+      localStorage.setItem(STORAGE_KEYS.AUTH_ACCOUNT, account.id);
+      localStorage.setItem(STORAGE_KEYS.FOS_NAME, account.defaultFos);
+    } catch {
+      // ignore
+    }
+    setShowLoginModal(false);
+    const label = account.role === 'admin' ? 'Admin' : `FOS (${account.name})`;
+    showToast('success', `Berhasil masuk sebagai ${label}.`);
+  };
+
+  const handleLogout = () => {
+    setCurrentAccountId('');
+    try {
+      localStorage.setItem(STORAGE_KEYS.AUTH_ROLE, 'viewer');
+      localStorage.removeItem(STORAGE_KEYS.AUTH_ACCOUNT);
+    } catch {
+      // ignore
+    }
+    showToast('info', 'Beralih ke Mode Viewer (CSR/Umum).');
+  };
+
+  const handleCreateFinding = async (formPayload) => {
+    setIsSubmitting(true);
+    try {
+      const payload = {
+        ...formPayload,
+        csrAlias: formPayload.sheetName,
+        bulan: getMonthNameFromIso(formPayload.tglBerkas),
+        isRed: Boolean(formPayload.isIncomplete),
+        slaDays: calcSlaDays(formPayload.tglBerkas, formPayload.tglDikembalikan)
+      };
+
+      const res = await createKkmFinding(payload);
+      const created = res.record;
+      setRecords((prev) => [created, ...prev]);
+      setShowInputModal(false);
+      showToast(
+        'success',
+        res.mode === 'live'
+          ? `Temuan baru untuk ${created.sheetName} berhasil disimpan ke Google Spreadsheet!`
+          : `Temuan baru untuk ${created.sheetName} ditambahkan (Mode Demo Lokal).`
+      );
+    } catch (err) {
+      showToast('error', err.message || 'Gagal menyimpan temuan baru.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleMarkDone = async (item) => {
+    setUpdatingId(item.id);
+    try {
+      const res = await markKkmDone({
+        sheetName: item.sheetName || item.csrAlias,
+        msisdn: item.msisdn,
+        caseType: item.caseType,
+        rowIndex: item.rowIndex
+      });
+
+      setRecords((prev) =>
+        prev.map((r) =>
+          r.id === item.id
+            ? { ...r, isRed: false, ket: 'DONE' }
+            : r
+        )
+      );
+
+      showToast(
+        'success',
+        res.mode === 'live'
+          ? `Berkas ${item.msisdn} (${item.csrAlias}) ditandai DONE di Google Spreadsheet!`
+          : `Berkas ${item.msisdn} (${item.csrAlias}) ditandai DONE (Mode Demo Lokal).`
+      );
+    } catch (err) {
+      showToast('error', err.message || 'Gagal memperbarui status berkas.');
+    } finally {
+      setUpdatingId('');
+    }
+  };
+
+  const handleSaveGasUrl = async (newUrl) => {
+    setGasWebAppUrl(newUrl);
+    setShowSettingsModal(false);
+    await loadData(false);
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-50 pb-12">
+      <Header
+        role={role}
+        currentAccount={currentAccount}
+        fosName={fosName}
+        connectionMode={connectionMode}
+        onOpenLogin={() => setShowLoginModal(true)}
+        onLogout={handleLogout}
+        onOpenInputModal={() => setShowInputModal(true)}
+        onOpenSettings={() => setShowSettingsModal(true)}
+      />
+
+      <main className="mx-auto max-w-7xl space-y-6 px-4 pt-6 sm:px-6 lg:px-8">
+        {/* Banner info jika masih mode demo */}
+        {connectionMode === 'demo' && (
+          <div className="flex flex-col gap-2 rounded-2xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-xs text-amber-900 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-center gap-2">
+              <Info className="h-4 w-4 shrink-0 text-amber-600" />
+              <span>
+                Anda sedang melihat <strong>Mode Demo</strong> dengan data simulasi GraPARI Manado.
+                Hubungkan URL Web App Google Apps Script untuk <strong>Two-Way Sync</strong> langsung ke Spreadsheet.
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowSettingsModal(true)}
+              className="shrink-0 self-start rounded-lg bg-amber-600 px-3 py-1.5 text-[11px] font-bold text-white transition hover:bg-amber-700 sm:self-auto"
+            >
+              Hubungkan Google Sheets
+            </button>
+          </div>
+        )}
+
+        {/* Filter & Sync Controls */}
+        <FilterBar
+          filters={filters}
+          onChangeFilter={handleChangeFilter}
+          onResetFilters={handleResetFilters}
+          onSync={() => loadData(false)}
+          isSyncing={isSyncing}
+          lastSyncedAt={lastSyncedAt}
+        />
+
+        {/* 4 KPI Cards */}
+        <KpiCards stats={stats} />
+
+        {/* 3 Grafik Interaktif */}
+        <ChartsSection stats={stats} />
+
+        {/* Panel Warning & Reminder Prioritas (Berkas Merah) */}
+        <ReminderPanel
+          pendingItems={stats.pendingRedItems}
+          totalPendingAll={totalPendingAll}
+          onResetFilters={handleResetFilters}
+          isAdmin={role === 'admin'}
+          onMarkDone={handleMarkDone}
+          updatingId={updatingId}
+        />
+
+        {/* Tabel Analisis Fokus Coaching */}
+        <CoachingTable coachingMatrix={stats.coachingMatrix} />
+
+        {/* Tabel Detail Transaksi */}
+        <TransactionsTable
+          records={filteredRecords}
+          isAdmin={role === 'admin'}
+          onMarkDone={handleMarkDone}
+          updatingId={updatingId}
+        />
+      </main>
+
+      {/* Modals */}
+      <LoginPinModal
+        isOpen={showLoginModal}
+        onClose={() => setShowLoginModal(false)}
+        onSuccess={handleLoginSuccess}
+      />
+
+      <InputFindingModal
+        isOpen={showInputModal}
+        defaultFos={fosName}
+        csrFullNames={csrFullNames}
+        csrOptions={csrOptions}
+        caseOptions={caseOptions}
+        onClose={() => setShowInputModal(false)}
+        onSubmit={handleCreateFinding}
+        isSubmitting={isSubmitting}
+      />
+
+      <SettingsModal
+        isOpen={showSettingsModal}
+        currentUrl={getGasWebAppUrl()}
+        sheetStats={sheetStats}
+        onClose={() => setShowSettingsModal(false)}
+        onSaveUrl={handleSaveGasUrl}
+      />
+
+      {/* Toast Notification */}
+      {toast && (
+        <div className="fixed bottom-5 right-5 z-50 flex max-w-md items-center gap-2.5 rounded-xl border bg-white px-4 py-3 text-xs font-semibold shadow-xl">
+          {toast.type === 'error' ? (
+            <AlertCircle className="h-4 w-4 shrink-0 text-rose-600" />
+          ) : toast.type === 'info' ? (
+            <Info className="h-4 w-4 shrink-0 text-sky-600" />
+          ) : (
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+          )}
+          <span className="text-slate-800">{toast.message}</span>
+        </div>
+      )}
+    </div>
+  );
+}
