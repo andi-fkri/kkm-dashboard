@@ -96,7 +96,7 @@ export function extractDocKeywords(catatan) {
   return matched.length > 0 ? matched : ['Lainnya'];
 }
 
-export function computeDashboardStats(records) {
+export function computeDashboardStats(records, selectedCsr = 'ALL') {
   const totalFindings = records.length;
 
   // SLA rata-rata
@@ -154,8 +154,12 @@ export function computeDashboardStats(records) {
     }
   }
   const csrRanking = Object.values(csrMap)
-    .filter((item) => item.total > 0)
-    .sort((a, b) => b.total - a.total || b.pending - a.pending);
+    .filter((item) =>
+      selectedCsr && selectedCsr !== 'ALL'
+        ? item.name.toLowerCase() === selectedCsr.toLowerCase()
+        : true
+    )
+    .sort((a, b) => b.total - a.total || b.pending - a.pending || a.name.localeCompare(b.name));
 
   // Tren bulanan (urut kalender)
   const monthMap = {};

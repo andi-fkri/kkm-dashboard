@@ -34,18 +34,20 @@ export default function ChartsSection({ stats }) {
         {stats.csrRanking.length === 0 ? (
           <EmptyChartState />
         ) : (
-          <div className="h-72 w-full">
+          <div className="h-80 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
                 data={stats.csrRanking}
                 layout="vertical"
-                margin={{ top: 4, right: 16, left: 8, bottom: 4 }}
+                margin={{ top: 4, right: 16, left: 4, bottom: 4 }}
+                barCategoryGap="20%"
               >
                 <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#e2e8f0" />
                 <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11, fill: '#64748b' }} />
                 <YAxis
                   dataKey="name"
                   type="category"
+                  interval={0}
                   width={76}
                   tick={{ fontSize: 11, fontWeight: 600, fill: '#334155' }}
                 />
@@ -57,12 +59,13 @@ export default function ChartsSection({ stats }) {
                   }}
                 />
                 <Legend wrapperStyle={{ fontSize: '12px' }} />
-                <Bar dataKey="done" name="Done" stackId="a" fill="#10b981" radius={[0, 0, 0, 0]} />
+                <Bar dataKey="done" name="Done" stackId="a" fill="#10b981" barSize={14} radius={[0, 0, 0, 0]} />
                 <Bar
                   dataKey="pending"
                   name="Belum Lengkap (Merah)"
                   stackId="a"
                   fill="#ec2028"
+                  barSize={14}
                   radius={[0, 6, 6, 0]}
                 />
               </BarChart>
@@ -81,7 +84,7 @@ export default function ChartsSection({ stats }) {
         {stats.monthlyTrend.length === 0 ? (
           <EmptyChartState />
         ) : (
-          <div className="h-72 w-full">
+          <div className="h-80 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart
                 data={stats.monthlyTrend}
@@ -137,7 +140,7 @@ export default function ChartsSection({ stats }) {
         {topCases.length === 0 ? (
           <EmptyChartState />
         ) : (
-          <div className="flex h-72 flex-col justify-between">
+          <div className="flex h-80 flex-col justify-between">
             <div className="h-44 w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>

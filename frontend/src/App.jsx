@@ -133,7 +133,10 @@ export default function App() {
     });
   }, [records, filters]);
 
-  const stats = useMemo(() => computeDashboardStats(filteredRecords), [filteredRecords]);
+  const stats = useMemo(
+    () => computeDashboardStats(filteredRecords, filters.csr),
+    [filteredRecords, filters.csr]
+  );
   const totalPendingAll = useMemo(() => records.filter((r) => Boolean(r.isRed)).length, [records]);
 
   const csrFullNames = useMemo(() => {
