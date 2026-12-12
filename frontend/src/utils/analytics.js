@@ -1,4 +1,4 @@
-import { ACTIVE_CSRS, DOC_KEYWORDS, MONTH_OPTIONS } from '../config/constants';
+import { ACTIVE_CSRS, DOC_KEYWORDS, MONTH_OPTIONS, TELEGRAM_USERNAMES } from '../config/constants';
 
 const MONTH_SHORT_ID = {
   JANUARI: 'Jan',
@@ -266,4 +266,28 @@ export function buildWhatsAppReminder(csrName, items) {
   );
 
   return lines.join('\n');
+}
+
+export function getTelegramUsername(csrName, fullName = '') {
+  const candidates = [
+    String(csrName || '').trim().toLowerCase(),
+    String(fullName || '').trim().split(/\s+/)[0].toLowerCase(),
+    String(csrName || '').trim().split(/\s+/)[0].toLowerCase()
+  ];
+  for (const key of candidates) {
+    if (key && TELEGRAM_USERNAMES[key]) {
+      return TELEGRAM_USERNAMES[key];
+    }
+  }
+  return '';
+}
+
+export function buildTelegramReminderUrl(csrName, items) {
+  const text = buildWhatsAppReminder(csrName, items);
+  const fullName = items?.[0]?.petugasCsr || '';
+  const username = getTelegramUsername(csrName, fullName);
+  if (username) {
+    return `https://t.me/${username}?text=${encodeURIComponent(text)}`;
+  }
+  return `https://t.me/share/url?url=${encodeURIComponent('https://t.me')}&text=${encodeURIComponent(text)}`;
 }

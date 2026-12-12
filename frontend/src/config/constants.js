@@ -117,6 +117,27 @@ export const LOGIN_ACCOUNTS = [
 
 export const FOS_LIST = ['Werren', 'Helena'];
 
+export const TELEGRAM_USERNAMES = {
+  lidya: 'lidyaryana',
+  carol: 'cscarolin',
+  patricia: 'ptriciiaaa',
+  veren: 'verenaurell',
+  azmilah: 'azmilahhanai',
+  mila: 'azmilahhanai',
+  ayu: 'ayuputuu',
+  rigel: 'Rigellangitan',
+  stevania: 'stevaniiaaem',
+  heidy: 'heidylwrnc',
+  prischa: 'prischamewengkang',
+  mayangel: 'MyangelGrace',
+  gabriella: 'gabriellars',
+  gabriela: 'gabriellars',
+  niven: 'nivenspw',
+  nivensia: 'nivenspw',
+  helena: 'helenasondakh',
+  werren: 'Werrennn'
+};
+
 export const DEFAULT_FOS_NAME = 'Werren';
 
 export const STORAGE_KEYS = {

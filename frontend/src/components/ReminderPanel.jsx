@@ -2,13 +2,17 @@ import React, { useMemo, useRef, useState } from 'react';
 import html2canvas from 'html2canvas';
 import {
   AlertOctagon,
-  Check,
   CheckCircle2,
-  Copy,
   ImageDown,
+  Send,
   ShieldAlert
 } from 'lucide-react';
-import { buildWhatsAppReminder, formatDateId } from '../utils/analytics';
+import {
+  buildTelegramReminderUrl,
+  buildWhatsAppReminder,
+  formatDateId,
+  getTelegramUsername
+} from '../utils/analytics';
 
 export default function ReminderPanel({
   pendingItems,
@@ -18,11 +22,10 @@ export default function ReminderPanel({
   onMarkDone,
   updatingId
 }) {
-  const [copiedKey, setCopiedKey] = useState('');
   const [isDownloading, setIsDownloading] = useState(false);
   const panelRef = useRef(null);
 
-  // Kelompokkan item merah per CSR untuk tombol Copy Reminder WA per CSR
+  // Kelompokkan item merah per CSR untuk link chat Telegram reminder per CSR
   const groupedByCsr = useMemo(() => {
     const map = {};
     for (const item of pendingItems) {
@@ -33,15 +36,12 @@ export default function ReminderPanel({
     return Object.entries(map).sort((a, b) => b[1].length - a[1].length);
   }, [pendingItems]);
 
-  const handleCopyWa = async (csrName, items) => {
-    const text = buildWhatsAppReminder(csrName, items);
+  const copyReminderSilently = (csrName, items) => {
     try {
-      await navigator.clipboard.writeText(text);
-      setCopiedKey(csrName);
-      setTimeout(() => setCopiedKey(''), 2500);
+      const text = buildWhatsAppReminder(csrName, items);
+      navigator.clipboard?.writeText(text);
     } catch {
-      // Fallback prompt jika clipboard API dibatasi
-      window.prompt('Salin pesan WhatsApp Reminder berikut:', text);
+      // Abaikan jika browser membatasi clipboard
     }
   };
 
@@ -152,27 +152,30 @@ export default function ReminderPanel({
         </button>
       </div>
 
-      {/* Tombol Quick Copy Reminder WA per CSR */}
+      {/* Link Chat Telegram Reminder per CSR */}
       <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 bg-red-50/40 px-5 py-3">
-        <span className="text-xs font-bold text-slate-600">Copy Reminder WA per CSR:</span>
+        <span className="text-xs font-bold text-slate-600">Kirim Reminder Telegram per CSR:</span>
         {groupedByCsr.map(([csr, items]) => {
-          const isCopied = copiedKey === csr;
+          const tgUrl = buildTelegramReminderUrl(csr, items);
+          const tgUsername = getTelegramUsername(csr, items?.[0]?.petugasCsr);
           return (
-            <button
+            <a
               key={csr}
-              type="button"
-              onClick={() => handleCopyWa(csr, items)}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${
-                isCopied
-                  ? 'bg-emerald-600 text-white'
-                  : 'border border-red-200 bg-white text-slate-700 hover:border-red-300 hover:bg-red-50 hover:text-[#ec2028]'
-              }`}
+              href={tgUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => copyReminderSilently(csr, items)}
+              title={tgUsername ? `Buka chat Telegram @${tgUsername}` : `Kirim reminder Telegram ke ${csr}`}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-sky-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-sky-400 hover:bg-sky-50 hover:text-sky-700"
             >
-              {isCopied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+              <Send className="h-3.5 w-3.5 text-sky-500" />
               <span>
                 {csr} ({items.length})
               </span>
-            </button>
+              {tgUsername && (
+                <span className="text-[10px] font-medium text-slate-400">@{tgUsername}</span>
+              )}
+            </a>
           );
         })}
       </div>
@@ -232,15 +235,24 @@ export default function ReminderPanel({
                   </td>
                   <td className="whitespace-nowrap px-4 py-3 text-right">
                     <div className="flex items-center justify-end gap-2">
-                      <button
-                        type="button"
-                        onClick={() => handleCopyWa(csrName, groupedByCsr.find(([c]) => c === csrName)?.[1] || [item])}
-                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 transition hover:bg-slate-50"
-                        title={`Copy Reminder WA untuk ${csrName}`}
-                      >
-                        <Copy className="h-3 w-3" />
-                        <span>WA</span>
-                      </button>
+                      {(() => {
+                        const csrItems = groupedByCsr.find(([c]) => c === csrName)?.[1] || [item];
+                        const tgUrl = buildTelegramReminderUrl(csrName, csrItems);
+                        const tgUsername = getTelegramUsername(csrName, item.petugasCsr);
+                        return (
+                          <a
+                            href={tgUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={() => copyReminderSilently(csrName, csrItems)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-sky-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-sky-700 transition hover:border-sky-300 hover:bg-sky-50"
+                            title={tgUsername ? `Chat Telegram @${tgUsername}` : `Kirim Telegram ke ${csrName}`}
+                          >
+                            <Send className="h-3 w-3" />
+                            <span>Telegram</span>
+                          </a>
+                        );
+                      })()}
 
                       {isAdmin && (
                         <button
