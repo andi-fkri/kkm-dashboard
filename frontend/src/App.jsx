@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, CheckCircle2, Info } from 'lucide-react';
 import Header from './components/Header';
 import FilterBar from './components/FilterBar';
@@ -28,7 +28,21 @@ import {
 } from './utils/analytics';
 
 export default function App() {
-  const [initialSnapshot] = useState(() => getCachedKkmSnapshot());
+  const [currentAccountId, setCurrentAccountId] = useState(() => {
+    try {
+      // Hapus sisa sesi lama di localStorage agar selalu mewajibkan login saat akses baru
+      localStorage.removeItem(STORAGE_KEYS.AUTH_ROLE);
+      localStorage.removeItem(STORAGE_KEYS.AUTH_ACCOUNT);
+      const savedId = sessionStorage.getItem(STORAGE_KEYS.AUTH_ACCOUNT);
+      return savedId && LOGIN_ACCOUNTS.some((a) => a.id === savedId) ? savedId : '';
+    } catch {
+      return '';
+    }
+  });
+
+  const [initialSnapshot] = useState(() =>
+    currentAccountId ? getCachedKkmSnapshot() : null
+  );
   const [records, setRecords] = useState(() => initialSnapshot?.data || []);
   const [sheetStats, setSheetStats] = useState(() => initialSnapshot?.sheetStats || []);
   const [sheetMeta, setSheetMeta] = useState(
@@ -41,18 +55,7 @@ export default function App() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [updatingId, setUpdatingId] = useState('');
   const [toast, setToast] = useState(null);
-
-  const [currentAccountId, setCurrentAccountId] = useState(() => {
-    try {
-      const savedId = localStorage.getItem(STORAGE_KEYS.AUTH_ACCOUNT);
-      if (savedId && LOGIN_ACCOUNTS.some((a) => a.id === savedId)) {
-        return savedId;
-      }
-      return localStorage.getItem(STORAGE_KEYS.AUTH_ROLE) === 'admin' ? 'werren' : '';
-    } catch {
-      return '';
-    }
-  });
+  const skipNextMountSyncRef = useRef(false);
 
   const currentAccount = useMemo(
     () => LOGIN_ACCOUNTS.find((a) => a.id === currentAccountId) || null,
@@ -110,6 +113,10 @@ export default function App() {
 
   useEffect(() => {
     if (currentAccountId) {
+      if (skipNextMountSyncRef.current) {
+        skipNextMountSyncRef.current = false;
+        return;
+      }
       loadData({ silent: true, fresh: false });
     }
   }, [currentAccountId, loadData]);
@@ -202,11 +209,11 @@ export default function App() {
     setIsLoggingIn(true);
     try {
       await loadData({ silent: false, fresh: false });
+      skipNextMountSyncRef.current = true;
       setCurrentAccountId(account.id);
       try {
-        localStorage.setItem(STORAGE_KEYS.AUTH_ROLE, 'admin');
-        localStorage.setItem(STORAGE_KEYS.AUTH_ACCOUNT, account.id);
-        localStorage.setItem(STORAGE_KEYS.FOS_NAME, account.defaultFos);
+        sessionStorage.setItem(STORAGE_KEYS.AUTH_ACCOUNT, account.id);
+        sessionStorage.setItem(STORAGE_KEYS.FOS_NAME, account.defaultFos);
       } catch {
         // ignore
       }
@@ -219,7 +226,10 @@ export default function App() {
 
   const handleLogout = () => {
     setCurrentAccountId('');
+    setRecords([]);
     try {
+      sessionStorage.removeItem(STORAGE_KEYS.AUTH_ACCOUNT);
+      sessionStorage.removeItem(STORAGE_KEYS.FOS_NAME);
       localStorage.removeItem(STORAGE_KEYS.AUTH_ROLE);
       localStorage.removeItem(STORAGE_KEYS.AUTH_ACCOUNT);
     } catch {
