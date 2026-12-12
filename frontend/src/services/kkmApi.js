@@ -19,18 +19,41 @@ export function setGasWebAppUrl(url) {
   }
 }
 
-export async function fetchKkmData() {
+export function getCachedKkmSnapshot() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.CACHED_SNAPSHOT);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || !Array.isArray(parsed.data)) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function saveCachedKkmSnapshot(snapshot) {
+  try {
+    localStorage.setItem(STORAGE_KEYS.CACHED_SNAPSHOT, JSON.stringify(snapshot));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export async function fetchKkmData({ fresh = false } = {}) {
   const url = getGasWebAppUrl();
   if (!url) {
     return {
       mode: 'demo',
       syncedAt: new Date().toISOString(),
+      sheetStats: [],
+      meta: {},
       data: MOCK_KKM_RECORDS
     };
   }
 
   const separator = url.includes('?') ? '&' : '?';
-  const res = await fetch(`${url}${separator}t=${Date.now()}`, {
+  const freshParam = fresh ? 'fresh=1&' : '';
+  const res = await fetch(`${url}${separator}${freshParam}t=${Date.now()}`, {
     method: 'GET',
     redirect: 'follow'
   });
@@ -44,13 +67,16 @@ export async function fetchKkmData() {
     throw new Error(json.message || 'Gagal membaca data dari Google Spreadsheet');
   }
 
-  return {
+  const result = {
     mode: 'live',
     syncedAt: json.syncedAt || new Date().toISOString(),
     sheetStats: Array.isArray(json.sheetStats) ? json.sheetStats : [],
     meta: json.meta || {},
     data: Array.isArray(json.data) ? json.data : []
   };
+
+  saveCachedKkmSnapshot(result);
+  return result;
 }
 
 export async function createKkmFinding(payload) {

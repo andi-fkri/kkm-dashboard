@@ -46,8 +46,19 @@ var MONTH_NAMES_ID = [
  */
 function doGet(e) {
   try {
+    var forceFresh = e && e.parameter && String(e.parameter.fresh) === '1';
+    if (!forceFresh) {
+      var cachedJson = readChunkedCache_();
+      if (cachedJson) {
+        return ContentService
+          .createTextOutput(cachedJson)
+          .setMimeType(ContentService.MimeType.JSON);
+      }
+    }
+
     var ss = getTargetSpreadsheet_();
     var tz = ss.getSpreadsheetTimeZone() || 'Asia/Makassar';
+    var sheetMap = buildSheetMap_(ss);
     var records = [];
     var sheetStats = [];
     var rangeCache = {};
@@ -63,7 +74,7 @@ function doGet(e) {
         continue;
       }
 
-      var sheet = findSheetCaseInsensitive_(ss, sheetName);
+      var sheet = sheetMap[sheetName.toLowerCase()] || null;
       if (!sheet) {
         sheetStats.push({ sheetName: sheetName, found: false, count: 0 });
         continue;
@@ -75,15 +86,25 @@ function doGet(e) {
         continue;
       }
 
-      // Ambil nilai & warna background sekaligus untuk performa cepat
+      // Ambil nilai & warna background sekaligus tanpa getDisplayValues() agar sinkronisasi jauh lebih cepat
       var numRows = lastRow - 1;
-      var range = sheet.getRange(2, 1, numRows, 8); // Kolom A - H
-      var values = range.getValues();
-      var displayValues = range.getDisplayValues();
+      var values = sheet.getRange(2, 1, numRows, 8).getValues(); // Kolom A - H
       var colCBackgrounds = sheet.getRange(2, 3, numRows, 1).getBackgrounds();
-      var validations = sheet.getRange(2, 4, numRows, 3).getDataValidations(); // Kolom D (CASE), E, F (CSR)
 
-      var sheetCaseOptions = extractDropdownFromValidations_(validations, 0, rangeCache);
+      // Baca Data Validation maksimal 5 baris pertama (dan hanya kolom F jika dropdown CASE sudah didapat)
+      var valRowCount = Math.min(numRows, 5);
+      var sheetCaseOptions = [];
+      var sheetCsrOptions = [];
+
+      if (caseDropdownList.length === 0) {
+        var validationsDF = sheet.getRange(2, 4, valRowCount, 3).getDataValidations();
+        sheetCaseOptions = extractDropdownFromValidations_(validationsDF, 0, rangeCache);
+        sheetCsrOptions = extractDropdownFromValidations_(validationsDF, 2, rangeCache);
+      } else {
+        var validationsF = sheet.getRange(2, 6, Math.min(numRows, 3), 1).getDataValidations();
+        sheetCsrOptions = extractDropdownFromValidations_(validationsF, 0, rangeCache);
+      }
+
       for (var sc = 0; sc < sheetCaseOptions.length; sc++) {
         var optCase = sheetCaseOptions[sc];
         if (optCase && isAllowedCaseCode_(optCase) && !caseDropdownMap[optCase]) {
@@ -92,7 +113,6 @@ function doGet(e) {
         }
       }
 
-      var sheetCsrOptions = extractDropdownFromValidations_(validations, 2, rangeCache);
       for (var sr = 0; sr < sheetCsrOptions.length; sr++) {
         var optCsr = sheetCsrOptions[sr];
         if (optCsr && !csrDropdownMap[optCsr]) {
@@ -109,12 +129,11 @@ function doGet(e) {
 
       for (var i = 0; i < numRows; i++) {
         var row = values[i];
-        var disp = displayValues[i];
         var rowIndex = i + 2;
 
         var rawTglBerkas = row[0];
         var rawTglDikembalikan = row[1];
-        var msisdn = normalizeMsisdn_(disp[2] || row[2]);
+        var msisdn = normalizeMsisdn_(row[2]);
         var caseVal = String(row[3] || '').trim();
         var catatan = String(row[4] || '').trim();
         var petugasCsr = String(row[5] || '').trim();
@@ -148,8 +167,8 @@ function doGet(e) {
         }
 
         // 4. Parsing tanggal (gunakan timezone spreadsheet agar tidak bergeser ±1 hari) & hitung SLA
-        var tglBerkasIso = formatSheetDateIso_(rawTglBerkas, disp[0], tz);
-        var tglDikembalikanIso = formatSheetDateIso_(rawTglDikembalikan, disp[1], tz);
+        var tglBerkasIso = formatSheetDateIso_(rawTglBerkas, '', tz);
+        var tglDikembalikanIso = formatSheetDateIso_(rawTglDikembalikan, '', tz);
 
         var slaDays = calcSlaDaysFromIso_(tglBerkasIso, tglDikembalikanIso);
 
@@ -202,7 +221,7 @@ function doGet(e) {
       });
     }
 
-    return createJsonResponse_({
+    var responsePayload = JSON.stringify({
       status: 'success',
       spreadsheetId: ss.getId(),
       syncedAt: new Date().toISOString(),
@@ -215,6 +234,12 @@ function doGet(e) {
       },
       data: records
     });
+
+    writeChunkedCache_(responsePayload, 45);
+
+    return ContentService
+      .createTextOutput(responsePayload)
+      .setMimeType(ContentService.MimeType.JSON);
   } catch (err) {
     return createJsonResponse_({
       status: 'error',
@@ -235,10 +260,14 @@ function doPost(e) {
     var action = String(payload.action || '').trim();
 
     if (action === 'create') {
-      return createJsonResponse_(handleCreate_(payload));
+      var createRes = handleCreate_(payload);
+      invalidateKkmCache_();
+      return createJsonResponse_(createRes);
     }
     if (action === 'update_status') {
-      return createJsonResponse_(handleUpdateStatus_(payload));
+      var updateRes = handleUpdateStatus_(payload);
+      invalidateKkmCache_();
+      return createJsonResponse_(updateRes);
     }
 
     return createJsonResponse_({
@@ -593,7 +622,7 @@ function isEmptyTemplateRow_(colA, colB, msisdn, caseVal, catatan) {
 
 function normalizeMsisdn_(val) {
   if (val === null || val === undefined) return '';
-  var s = String(val).trim();
+  var s = typeof val === 'number' ? val.toFixed(0) : String(val).trim();
   if (!s) return '';
   var digits = s.replace(/[^\d]/g, '');
   if (!digits) return s.replace(/\s+/g, '');
@@ -950,5 +979,61 @@ function copyDropdownValidationsToRow_(sheet, refRow, targetRow) {
         sheet.getRange(targetRow, col).setDataValidation(refRule);
       }
     }
+  } catch (ignore) {}
+}
+
+function buildSheetMap_(ss) {
+  var map = {};
+  var sheets = ss.getSheets();
+  for (var i = 0; i < sheets.length; i++) {
+    map[sheets[i].getName().trim().toLowerCase()] = sheets[i];
+  }
+  return map;
+}
+
+function readChunkedCache_() {
+  try {
+    var cache = CacheService.getScriptCache();
+    var countStr = cache.get('kkm_cache_chunks_v1');
+    if (!countStr) return null;
+    var count = Number(countStr);
+    if (!count || count < 1) return null;
+
+    var keys = [];
+    for (var i = 0; i < count; i++) {
+      keys.push('kkm_cache_part_v1_' + i);
+    }
+    var parts = cache.getAll(keys);
+    var combined = '';
+    for (var j = 0; j < keys.length; j++) {
+      if (!parts[keys[j]]) return null;
+      combined += parts[keys[j]];
+    }
+    return combined;
+  } catch (e) {
+    return null;
+  }
+}
+
+function writeChunkedCache_(jsonStr, ttlSeconds) {
+  try {
+    if (!jsonStr) return;
+    var cache = CacheService.getScriptCache();
+    var chunkSize = 90000; // Batas CacheService 100KB per key
+    var totalChunks = Math.ceil(jsonStr.length / chunkSize);
+    if (totalChunks > 20) return;
+
+    var batch = {};
+    for (var i = 0; i < totalChunks; i++) {
+      batch['kkm_cache_part_v1_' + i] = jsonStr.slice(i * chunkSize, (i + 1) * chunkSize);
+    }
+    batch['kkm_cache_chunks_v1'] = String(totalChunks);
+    cache.putAll(batch, ttlSeconds || 45);
+  } catch (ignore) {}
+}
+
+function invalidateKkmCache_() {
+  try {
+    CacheService.getScriptCache().remove('kkm_cache_chunks_v1');
   } catch (ignore) {}
 }

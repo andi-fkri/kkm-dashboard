@@ -144,5 +144,6 @@ export const STORAGE_KEYS = {
   GAS_URL: 'kkm_grapari_manado_gas_url',
   AUTH_ROLE: 'kkm_grapari_manado_role',
   AUTH_ACCOUNT: 'kkm_grapari_manado_account',
-  FOS_NAME: 'kkm_grapari_manado_fos_name'
+  FOS_NAME: 'kkm_grapari_manado_fos_name',
+  CACHED_SNAPSHOT: 'kkm_grapari_manado_snapshot'
 };

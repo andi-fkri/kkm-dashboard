@@ -8,14 +8,16 @@ import ReminderPanel from './components/ReminderPanel';
 import CoachingTable from './components/CoachingTable';
 import TransactionsTable from './components/TransactionsTable';
 import InputFindingModal from './components/InputFindingModal';
-import LoginPinModal from './components/LoginPinModal';
+import LoginScreen from './components/LoginScreen';
 import SettingsModal from './components/SettingsModal';
 import { COMMON_CASES, DEFAULT_FOS_NAME, LOGIN_ACCOUNTS, STORAGE_KEYS } from './config/constants';
 import {
   createKkmFinding,
   fetchKkmData,
+  getCachedKkmSnapshot,
   getGasWebAppUrl,
   markKkmDone,
+  saveCachedKkmSnapshot,
   setGasWebAppUrl
 } from './services/kkmApi';
 import {
@@ -26,16 +28,16 @@ import {
 } from './utils/analytics';
 
 export default function App() {
-  const [records, setRecords] = useState([]);
-  const [sheetStats, setSheetStats] = useState([]);
-  const [sheetMeta, setSheetMeta] = useState({
-    csrFullNames: {},
-    csrOptions: [],
-    caseOptions: []
-  });
-  const [connectionMode, setConnectionMode] = useState('demo');
-  const [lastSyncedAt, setLastSyncedAt] = useState(null);
+  const [initialSnapshot] = useState(() => getCachedKkmSnapshot());
+  const [records, setRecords] = useState(() => initialSnapshot?.data || []);
+  const [sheetStats, setSheetStats] = useState(() => initialSnapshot?.sheetStats || []);
+  const [sheetMeta, setSheetMeta] = useState(
+    () => initialSnapshot?.meta || { csrFullNames: {}, csrOptions: [], caseOptions: [] }
+  );
+  const [connectionMode, setConnectionMode] = useState(() => initialSnapshot?.mode || 'demo');
+  const [lastSyncedAt, setLastSyncedAt] = useState(() => initialSnapshot?.syncedAt || null);
   const [isSyncing, setIsSyncing] = useState(false);
+  const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [updatingId, setUpdatingId] = useState('');
   const [toast, setToast] = useState(null);
@@ -67,7 +69,6 @@ export default function App() {
     status: 'ALL'
   });
 
-  const [showLoginModal, setShowLoginModal] = useState(false);
   const [showInputModal, setShowInputModal] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
 
@@ -79,10 +80,10 @@ export default function App() {
   }, []);
 
   const loadData = useCallback(
-    async (silent = false) => {
+    async ({ silent = false, fresh = false } = {}) => {
       setIsSyncing(true);
       try {
-        const result = await fetchKkmData();
+        const result = await fetchKkmData({ fresh });
         setRecords(result.data);
         setSheetStats(result.sheetStats || []);
         setSheetMeta(result.meta || { csrFullNames: {}, csrOptions: [], caseOptions: [] });
@@ -96,8 +97,10 @@ export default function App() {
               : `Memuat ${result.data.length} data simulasi (Mode Demo).`
           );
         }
+        return true;
       } catch (err) {
         showToast('error', err.message || 'Gagal mengambil data KKM.');
+        return false;
       } finally {
         setIsSyncing(false);
       }
@@ -106,8 +109,10 @@ export default function App() {
   );
 
   useEffect(() => {
-    loadData(true);
-  }, [loadData]);
+    if (currentAccountId) {
+      loadData({ silent: true, fresh: false });
+    }
+  }, [currentAccountId, loadData]);
 
   const filteredRecords = useMemo(() => {
     return records.filter((r) => {
@@ -193,29 +198,33 @@ export default function App() {
     setFilters({ month: 'ALL', csr: 'ALL', fos: 'ALL', status: 'ALL' });
   };
 
-  const handleLoginSuccess = (account) => {
-    setCurrentAccountId(account.id);
+  const handleLoginSuccess = async (account) => {
+    setIsLoggingIn(true);
     try {
-      localStorage.setItem(STORAGE_KEYS.AUTH_ROLE, 'admin');
-      localStorage.setItem(STORAGE_KEYS.AUTH_ACCOUNT, account.id);
-      localStorage.setItem(STORAGE_KEYS.FOS_NAME, account.defaultFos);
-    } catch {
-      // ignore
+      await loadData({ silent: false, fresh: false });
+      setCurrentAccountId(account.id);
+      try {
+        localStorage.setItem(STORAGE_KEYS.AUTH_ROLE, 'admin');
+        localStorage.setItem(STORAGE_KEYS.AUTH_ACCOUNT, account.id);
+        localStorage.setItem(STORAGE_KEYS.FOS_NAME, account.defaultFos);
+      } catch {
+        // ignore
+      }
+      const label = account.role === 'admin' ? 'Admin' : `FOS (${account.name})`;
+      showToast('success', `Selamat datang, ${label}. Data berhasil disinkronkan.`);
+    } finally {
+      setIsLoggingIn(false);
     }
-    setShowLoginModal(false);
-    const label = account.role === 'admin' ? 'Admin' : `FOS (${account.name})`;
-    showToast('success', `Berhasil masuk sebagai ${label}.`);
   };
 
   const handleLogout = () => {
     setCurrentAccountId('');
     try {
-      localStorage.setItem(STORAGE_KEYS.AUTH_ROLE, 'viewer');
+      localStorage.removeItem(STORAGE_KEYS.AUTH_ROLE);
       localStorage.removeItem(STORAGE_KEYS.AUTH_ACCOUNT);
     } catch {
       // ignore
     }
-    showToast('info', 'Beralih ke Mode Viewer (CSR/Umum).');
   };
 
   const handleCreateFinding = async (formPayload) => {
@@ -231,7 +240,19 @@ export default function App() {
 
       const res = await createKkmFinding(payload);
       const created = res.record;
-      setRecords((prev) => [created, ...prev]);
+      setRecords((prev) => {
+        const next = [created, ...prev];
+        if (connectionMode === 'live') {
+          saveCachedKkmSnapshot({
+            mode: 'live',
+            syncedAt: new Date().toISOString(),
+            sheetStats,
+            meta: sheetMeta,
+            data: next
+          });
+        }
+        return next;
+      });
       setShowInputModal(false);
       showToast(
         'success',
@@ -256,13 +277,23 @@ export default function App() {
         rowIndex: item.rowIndex
       });
 
-      setRecords((prev) =>
-        prev.map((r) =>
+      setRecords((prev) => {
+        const next = prev.map((r) =>
           r.id === item.id
             ? { ...r, isRed: false, ket: 'DONE' }
             : r
-        )
-      );
+        );
+        if (connectionMode === 'live') {
+          saveCachedKkmSnapshot({
+            mode: 'live',
+            syncedAt: new Date().toISOString(),
+            sheetStats,
+            meta: sheetMeta,
+            data: next
+          });
+        }
+        return next;
+      });
 
       showToast(
         'success',
@@ -280,8 +311,28 @@ export default function App() {
   const handleSaveGasUrl = async (newUrl) => {
     setGasWebAppUrl(newUrl);
     setShowSettingsModal(false);
-    await loadData(false);
+    await loadData({ silent: false, fresh: true });
   };
+
+  if (!currentAccount) {
+    return (
+      <>
+        <LoginScreen onLogin={handleLoginSuccess} isLoggingIn={isLoggingIn} />
+        {toast && (
+          <div className="fixed bottom-5 right-5 z-50 flex max-w-md items-center gap-2.5 rounded-xl border bg-white px-4 py-3 text-xs font-semibold shadow-xl">
+            {toast.type === 'error' ? (
+              <AlertCircle className="h-4 w-4 shrink-0 text-rose-600" />
+            ) : toast.type === 'info' ? (
+              <Info className="h-4 w-4 shrink-0 text-sky-600" />
+            ) : (
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+            )}
+            <span className="text-slate-800">{toast.message}</span>
+          </div>
+        )}
+      </>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-slate-50 pb-12">
@@ -289,11 +340,8 @@ export default function App() {
         role={role}
         currentAccount={currentAccount}
         fosName={fosName}
-        connectionMode={connectionMode}
-        onOpenLogin={() => setShowLoginModal(true)}
         onLogout={handleLogout}
         onOpenInputModal={() => setShowInputModal(true)}
-        onOpenSettings={() => setShowSettingsModal(true)}
       />
 
       <main className="mx-auto max-w-7xl space-y-6 px-4 pt-6 sm:px-6 lg:px-8">
@@ -322,7 +370,7 @@ export default function App() {
           filters={filters}
           onChangeFilter={handleChangeFilter}
           onResetFilters={handleResetFilters}
-          onSync={() => loadData(false)}
+          onSync={() => loadData({ silent: false, fresh: true })}
           isSyncing={isSyncing}
           lastSyncedAt={lastSyncedAt}
         />
@@ -356,12 +404,6 @@ export default function App() {
       </main>
 
       {/* Modals */}
-      <LoginPinModal
-        isOpen={showLoginModal}
-        onClose={() => setShowLoginModal(false)}
-        onSuccess={handleLoginSuccess}
-      />
-
       <InputFindingModal
         isOpen={showInputModal}
         defaultFos={fosName}

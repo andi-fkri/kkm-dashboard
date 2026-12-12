@@ -61,29 +61,23 @@ export default function Header({
             </button>
           )}
 
-          {/* Role Toggle */}
-          {isAdmin ? (
-            <div className="flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white">
-              <ShieldCheck className="h-4 w-4 text-emerald-400" />
-              <span>{accountLabel}</span>
+          {/* Akun Aktif & Keluar */}
+          {isAdmin && (
+            <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white">
+                <ShieldCheck className="h-4 w-4 text-emerald-400" />
+                <span>{accountLabel}</span>
+              </div>
               <button
                 type="button"
                 onClick={onLogout}
-                title="Keluar ke Mode Viewer"
-                className="ml-1 rounded p-0.5 text-slate-300 transition hover:bg-slate-800 hover:text-white"
+                title="Keluar dari akun"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:border-red-200 hover:bg-red-50 hover:text-[#ec2028]"
               >
                 <LogOut className="h-3.5 w-3.5" />
+                <span>Keluar</span>
               </button>
             </div>
-          ) : (
-            <button
-              type="button"
-              onClick={onOpenLogin}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:border-red-300 hover:bg-red-50 hover:text-[#ec2028]"
-            >
-              <Lock className="h-3.5 w-3.5" />
-              <span>Login Akun</span>
-            </button>
           )}
         </div>
       </div>
