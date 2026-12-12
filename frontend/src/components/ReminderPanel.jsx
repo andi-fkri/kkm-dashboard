@@ -134,9 +134,6 @@ export default function ReminderPanel({
                 </button>
               )}
             </div>
-            <p className="mt-0.5 text-xs text-red-100">
-              Daftar sel kolom C (MSSISDN) berwarna merah yang memerlukan tindak lanjut segera dari CSR.
-            </p>
           </div>
         </div>
 
@@ -169,12 +166,7 @@ export default function ReminderPanel({
               className="inline-flex items-center gap-1.5 rounded-lg border border-sky-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-sky-400 hover:bg-sky-50 hover:text-sky-700"
             >
               <Send className="h-3.5 w-3.5 text-sky-500" />
-              <span>
-                {csr} ({items.length})
-              </span>
-              {tgUsername && (
-                <span className="text-[10px] font-medium text-slate-400">@{tgUsername}</span>
-              )}
+              <span>{csr}</span>
             </a>
           );
         })}
@@ -185,13 +177,13 @@ export default function ReminderPanel({
         <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
           <thead className="bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-500">
             <tr>
-              <th className="px-4 py-3">CSR</th>
-              <th className="px-4 py-3">MSISDN (Status Merah)</th>
-              <th className="px-4 py-3">Case</th>
-              <th className="px-4 py-3">Kekurangan Dokumen (Catatan)</th>
-              <th className="px-4 py-3">Tgl Dikembalikan</th>
-              <th className="px-4 py-3">Umur Pending</th>
-              <th className="px-4 py-3 text-right">Aksi</th>
+              <th className="px-4 py-3">Nama CSR</th>
+              <th className="px-4 py-3">MSSISDN</th>
+              <th className="px-4 py-3">CASE</th>
+              <th className="px-4 py-3">CATATAN</th>
+              <th className="px-4 py-3">TGL DIKEMBALIKAN</th>
+              <th className="px-4 py-3">SLA</th>
+              <th className="px-4 py-3 text-right">AKSI</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 bg-white">

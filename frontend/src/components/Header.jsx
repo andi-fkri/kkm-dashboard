@@ -4,21 +4,16 @@ import {
   Lock,
   LogOut,
   Plus,
-  Settings,
-  ShieldCheck,
-  Wifi,
-  WifiOff
+  ShieldCheck
 } from 'lucide-react';
 
 export default function Header({
   role,
   currentAccount,
   fosName,
-  connectionMode,
   onOpenLogin,
   onLogout,
-  onOpenInputModal,
-  onOpenSettings
+  onOpenInputModal
 }) {
   const isAdmin = role === 'admin';
   const accountLabel =
@@ -40,44 +35,20 @@ export default function Header({
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-lg font-extrabold tracking-tight text-slate-900 sm:text-xl">
-                Monitoring KKM
+                KKM Monitoring Dashboard
               </h1>
               <span className="rounded-full bg-red-50 px-2.5 py-0.5 text-xs font-bold text-[#ec2028] ring-1 ring-inset ring-red-200">
                 GraPARI Manado
               </span>
             </div>
             <p className="text-xs text-slate-500">
-              Kepatuhan Kelengkapan Dokumen • Two-Way Sync Google Spreadsheet
+              Kepatuhan Kelengkapan Dokumen
             </p>
           </div>
         </div>
 
         {/* Actions & Role */}
         <div className="flex flex-wrap items-center gap-2">
-          {/* Status Koneksi */}
-          <button
-            type="button"
-            onClick={onOpenSettings}
-            title="Konfigurasi Google Apps Script Web App URL"
-            className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${
-              connectionMode === 'live'
-                ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200 hover:bg-emerald-100'
-                : 'bg-amber-50 text-amber-700 ring-1 ring-amber-200 hover:bg-amber-100'
-            }`}
-          >
-            {connectionMode === 'live' ? (
-              <>
-                <Wifi className="h-3.5 w-3.5" />
-                <span>Live Sheets</span>
-              </>
-            ) : (
-              <>
-                <WifiOff className="h-3.5 w-3.5" />
-                <span>Mode Demo</span>
-              </>
-            )}
-          </button>
-
           {/* Tombol Input Temuan Baru (Admin FOS) */}
           {isAdmin && (
             <button
@@ -114,16 +85,6 @@ export default function Header({
               <span>Login Akun</span>
             </button>
           )}
-
-          {/* Pengaturan API */}
-          <button
-            type="button"
-            onClick={onOpenSettings}
-            title="Pengaturan Integrasi Google Apps Script"
-            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
-          >
-            <Settings className="h-4 w-4" />
-          </button>
         </div>
       </div>
     </header>

@@ -16,9 +16,6 @@ export default function CoachingTable({ coachingMatrix }) {
             <h2 className="text-base font-bold text-slate-900">
               Analisis Fokus Coaching per CSR
             </h2>
-            <p className="text-xs text-slate-500">
-              Ekstraksi kata kunci dokumen bermasalah dari kolom CATATAN untuk prioritas pembinaan
-            </p>
           </div>
         </div>
       </div>

@@ -80,9 +80,6 @@ export default function TransactionsTable({
             <h2 className="text-base font-bold text-slate-900">
               Detail Transaksi KKM
             </h2>
-            <p className="text-xs text-slate-500">
-              Menampilkan {searchedRecords.length} transaksi dari seluruh sheet CSR aktif
-            </p>
           </div>
         </div>
 

@@ -6,7 +6,6 @@ export default function KpiCards({ stats }) {
     {
       title: 'Total Temuan KKM',
       value: stats.totalFindings,
-      subtitle: 'Total transaksi terfilter',
       icon: FolderKanban,
       accent: 'border-l-[#ec2028]',
       iconBg: 'bg-red-50 text-[#ec2028]'
@@ -14,7 +13,6 @@ export default function KpiCards({ stats }) {
     {
       title: 'Rata-rata SLA Pengembalian',
       value: `${stats.avgSla} Hari`,
-      subtitle: 'Selisih Tgl Dikembalikan - Tgl Berkas',
       icon: Clock,
       accent: 'border-l-sky-500',
       iconBg: 'bg-sky-50 text-sky-600'
@@ -22,7 +20,6 @@ export default function KpiCards({ stats }) {
     {
       title: 'Top Case Terbanyak',
       value: stats.topCase?.name || '-',
-      subtitle: `${stats.topCase?.count || 0} temuan tercatat`,
       icon: FileWarning,
       accent: 'border-l-amber-500',
       iconBg: 'bg-amber-50 text-amber-600',
@@ -31,7 +28,6 @@ export default function KpiCards({ stats }) {
     {
       title: 'Berkas Belum Lengkap',
       value: stats.pendingRedCount,
-      subtitle: 'Status sel merah (wajib follow-up)',
       icon: AlertTriangle,
       accent: 'border-l-rose-600',
       iconBg: stats.pendingRedCount > 0 ? 'bg-rose-600 text-white' : 'bg-emerald-50 text-emerald-600',
@@ -61,7 +57,6 @@ export default function KpiCards({ stats }) {
                 >
                   {card.value}
                 </p>
-                <p className="mt-1 text-xs text-slate-500">{card.subtitle}</p>
               </div>
               <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${card.iconBg}`}>
                 <Icon className="h-5 w-5" />

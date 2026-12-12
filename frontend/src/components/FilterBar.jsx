@@ -32,7 +32,7 @@ export default function FilterBar({
           <div>
             <label className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-slate-600">
               <Calendar className="h-3.5 w-3.5 text-[#ec2028]" />
-              <span>Bulan (Tgl Berkas)</span>
+              <span>Bulan</span>
             </label>
             <select
               value={filters.month}
@@ -59,7 +59,7 @@ export default function FilterBar({
               onChange={(e) => onChangeFilter('csr', e.target.value)}
               className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-medium text-slate-800 outline-none transition focus:border-[#ec2028] focus:bg-white focus:ring-2 focus:ring-red-100"
             >
-              <option value="ALL">Semua CSR Aktif ({ACTIVE_CSRS.length})</option>
+              <option value="ALL">Semua CSR</option>
               {ACTIVE_CSRS.map((csr) => (
                 <option key={csr} value={csr}>
                   {csr}
@@ -79,7 +79,7 @@ export default function FilterBar({
               onChange={(e) => onChangeFilter('fos', e.target.value)}
               className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-medium text-slate-800 outline-none transition focus:border-[#ec2028] focus:bg-white focus:ring-2 focus:ring-red-100"
             >
-              <option value="ALL">Semua FOS ({FOS_LIST.join(' & ')})</option>
+              <option value="ALL">Semua FOS</option>
               {FOS_LIST.map((fos) => (
                 <option key={fos} value={fos}>
                   {fos}
