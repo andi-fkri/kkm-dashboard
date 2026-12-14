@@ -4,6 +4,7 @@ import { ACTIVE_CSRS, FOS_LIST, MONTH_OPTIONS } from '../config/constants';
 
 export default function FilterBar({
   filters,
+  csrList = ACTIVE_CSRS,
   onChangeFilter,
   onResetFilters,
   onSync,
@@ -60,7 +61,7 @@ export default function FilterBar({
               className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-medium text-slate-800 outline-none transition focus:border-[#ec2028] focus:bg-white focus:ring-2 focus:ring-red-100"
             >
               <option value="ALL">Semua CSR</option>
-              {ACTIVE_CSRS.map((csr) => (
+              {csrList.map((csr) => (
                 <option key={csr} value={csr}>
                   {csr}
                 </option>

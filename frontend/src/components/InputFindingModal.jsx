@@ -6,6 +6,7 @@ import { normalizeMsisdn62 } from '../utils/analytics';
 export default function InputFindingModal({
   isOpen,
   defaultFos,
+  csrList = ACTIVE_CSRS,
   csrFullNames = {},
   csrOptions = [],
   caseOptions = [],
@@ -14,6 +15,10 @@ export default function InputFindingModal({
   isSubmitting
 }) {
   const todayIso = new Date().toISOString().slice(0, 10);
+  const availableCsrs = useMemo(
+    () => (csrList.length > 0 ? csrList : ACTIVE_CSRS),
+    [csrList]
+  );
   const availableCases = useMemo(
     () => (caseOptions.length > 0 ? caseOptions : COMMON_CASES),
     [caseOptions]
@@ -21,13 +26,13 @@ export default function InputFindingModal({
 
   const [isCustomCase, setIsCustomCase] = useState(false);
   const [form, setForm] = useState({
-    sheetName: ACTIVE_CSRS[0],
+    sheetName: availableCsrs[0],
     tglBerkas: todayIso,
     tglDikembalikan: todayIso,
     msisdn: '',
     caseType: availableCases[0] || '',
     catatan: '',
-    petugasCsr: csrFullNames[ACTIVE_CSRS[0]] || ACTIVE_CSRS[0],
+    petugasCsr: csrFullNames[availableCsrs[0]] || availableCsrs[0],
     fos: defaultFos || 'Werren',
     isIncomplete: true
   });
@@ -36,18 +41,21 @@ export default function InputFindingModal({
     if (!isOpen) return;
     setIsCustomCase(false);
     setForm((prev) => {
-      const targetSheet = prev.sheetName || ACTIVE_CSRS[0];
+      const targetSheet = availableCsrs.includes(prev.sheetName)
+        ? prev.sheetName
+        : availableCsrs[0];
       const syncedCsrName = csrFullNames[targetSheet] || targetSheet;
       const syncedCase =
         availableCases.includes(prev.caseType) ? prev.caseType : (availableCases[0] || '');
       return {
         ...prev,
+        sheetName: targetSheet,
         fos: defaultFos || prev.fos || 'Werren',
         petugasCsr: syncedCsrName,
         caseType: syncedCase
       };
     });
-  }, [isOpen, defaultFos, csrFullNames, availableCases]);
+  }, [isOpen, defaultFos, csrFullNames, availableCsrs, availableCases]);
 
   if (!isOpen) return null;
 
@@ -112,7 +120,7 @@ export default function InputFindingModal({
                 onChange={(e) => handleCsrChange(e.target.value)}
                 className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-medium outline-none focus:border-[#ec2028] focus:bg-white"
               >
-                {ACTIVE_CSRS.map((csr) => (
+                {availableCsrs.map((csr) => (
                   <option key={csr} value={csr}>
                     {csr}
                   </option>

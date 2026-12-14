@@ -96,7 +96,8 @@ export function extractDocKeywords(catatan) {
   return matched.length > 0 ? matched : ['Lainnya'];
 }
 
-export function computeDashboardStats(records, selectedCsr = 'ALL') {
+export function computeDashboardStats(records, selectedCsr = 'ALL', activeCsrs = ACTIVE_CSRS) {
+  const csrList = Array.isArray(activeCsrs) && activeCsrs.length > 0 ? activeCsrs : ACTIVE_CSRS;
   const totalFindings = records.length;
 
   // SLA rata-rata
@@ -138,7 +139,7 @@ export function computeDashboardStats(records, selectedCsr = 'ALL') {
 
   // Ranking per CSR
   const csrMap = {};
-  for (const name of ACTIVE_CSRS) {
+  for (const name of csrList) {
     csrMap[name] = { name, total: 0, pending: 0, done: 0 };
   }
   for (const r of records) {
@@ -188,7 +189,7 @@ export function computeDashboardStats(records, selectedCsr = 'ALL') {
 
   // Coaching matrix per CSR berdasarkan ekstraksi kata kunci CATATAN
   const coachingMap = {};
-  for (const csr of ACTIVE_CSRS) {
+  for (const csr of csrList) {
     coachingMap[csr] = {
       csr,
       total: 0,

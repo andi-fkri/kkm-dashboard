@@ -10,7 +10,7 @@ import TransactionsTable from './components/TransactionsTable';
 import InputFindingModal from './components/InputFindingModal';
 import LoginScreen from './components/LoginScreen';
 import SettingsModal from './components/SettingsModal';
-import { COMMON_CASES, DEFAULT_FOS_NAME, LOGIN_ACCOUNTS, STORAGE_KEYS } from './config/constants';
+import { ACTIVE_CSRS, COMMON_CASES, DEFAULT_FOS_NAME, LOGIN_ACCOUNTS, STORAGE_KEYS } from './config/constants';
 import {
   createKkmFinding,
   fetchKkmData,
@@ -145,9 +145,25 @@ export default function App() {
     });
   }, [records, filters]);
 
+  const activeCsrs = useMemo(() => {
+    if (Array.isArray(sheetMeta?.activeCsrs) && sheetMeta.activeCsrs.length > 0) {
+      return sheetMeta.activeCsrs;
+    }
+    const fromStats = (sheetStats || [])
+      .filter((s) => s.found !== false && s.sheetName && !s.sheetName.toLowerCase().includes('indihome'))
+      .map((s) => s.sheetName);
+    if (fromStats.length > 0) {
+      return fromStats;
+    }
+    if (records.length > 0) {
+      return Array.from(new Set(records.map((r) => r.csrAlias || r.sheetName).filter(Boolean)));
+    }
+    return ACTIVE_CSRS;
+  }, [sheetMeta, sheetStats, records]);
+
   const stats = useMemo(
-    () => computeDashboardStats(filteredRecords, filters.csr),
-    [filteredRecords, filters.csr]
+    () => computeDashboardStats(filteredRecords, filters.csr, activeCsrs),
+    [filteredRecords, filters.csr, activeCsrs]
   );
   const totalPendingAll = useMemo(() => records.filter((r) => Boolean(r.isRed)).length, [records]);
 
@@ -378,6 +394,7 @@ export default function App() {
         {/* Filter & Sync Controls */}
         <FilterBar
           filters={filters}
+          csrList={activeCsrs}
           onChangeFilter={handleChangeFilter}
           onResetFilters={handleResetFilters}
           onSync={() => loadData({ silent: false, fresh: true })}
@@ -417,6 +434,7 @@ export default function App() {
       <InputFindingModal
         isOpen={showInputModal}
         defaultFos={fosName}
+        csrList={activeCsrs}
         csrFullNames={csrFullNames}
         csrOptions={csrOptions}
         caseOptions={caseOptions}

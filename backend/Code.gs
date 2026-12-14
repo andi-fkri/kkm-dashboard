@@ -9,22 +9,7 @@
 
 var SPREADSHEET_ID = '1SNAO5g7Q5d8UdYuc-LqfROXfCVk4kAjDy7rHQntahQE';
 
-var ACTIVE_CSR_SHEETS = [
-  'Patricia',
-  'Ayu',
-  'Veren',
-  'Stevania',
-  'Rigel',
-  'Lidya',
-  'Carol',
-  'Prischa',
-  'Mila',
-  'Heidy',
-  'Mayangel',
-  'Helena'
-];
-
-var IGNORED_SHEETS = ['Gabriela', 'Nivensia', 'Indihome', 'ALL CSR'];
+var IGNORED_SHEETS = ['Indihome', 'ALL CSR'];
 
 var MONTH_NAMES_ID = [
   'JANUARI',
@@ -58,7 +43,8 @@ function doGet(e) {
 
     var ss = getTargetSpreadsheet_();
     var tz = ss.getSpreadsheetTimeZone() || 'Asia/Makassar';
-    var sheetMap = buildSheetMap_(ss);
+    var allSheets = ss.getSheets();
+    var activeCsrs = [];
     var records = [];
     var sheetStats = [];
     var rangeCache = {};
@@ -68,27 +54,35 @@ function doGet(e) {
     var csrDropdownList = [];
     var csrFullNames = {};
 
-    for (var s = 0; s < ACTIVE_CSR_SHEETS.length; s++) {
-      var sheetName = ACTIVE_CSR_SHEETS[s];
-      if (IGNORED_SHEETS.indexOf(sheetName) !== -1) {
-        continue;
-      }
-
-      var sheet = sheetMap[sheetName.toLowerCase()] || null;
-      if (!sheet) {
-        sheetStats.push({ sheetName: sheetName, found: false, count: 0 });
+    for (var s = 0; s < allSheets.length; s++) {
+      var sheet = allSheets[s];
+      var sheetName = sheet.getName();
+      if (isIgnoredSheet_(sheetName)) {
         continue;
       }
 
       var lastRow = sheet.getLastRow();
-      if (lastRow <= 1) {
-        sheetStats.push({ sheetName: sheet.getName(), found: true, count: 0 });
+      if (lastRow < 1) {
         continue;
       }
 
-      // Ambil nilai & warna background sekaligus tanpa getDisplayValues() agar sinkronisasi jauh lebih cepat
+      // Baca baris 1..lastRow sekaligus (termasuk header) agar tidak perlu RPC tambahan
+      var valuesAll = sheet.getRange(1, 1, lastRow, 8).getValues();
+      var headerRow = valuesAll[0] || [];
+      if (!isValidCsrTransactionSheet_(headerRow)) {
+        continue;
+      }
+
+      activeCsrs.push(sheetName);
+
+      if (lastRow === 1) {
+        csrFullNames[sheetName] = sheetName;
+        sheetStats.push({ sheetName: sheetName, found: true, count: 0, pendingCount: 0, nonRedBgColors: [] });
+        continue;
+      }
+
       var numRows = lastRow - 1;
-      var values = sheet.getRange(2, 1, numRows, 8).getValues(); // Kolom A - H
+      var values = valuesAll.slice(1); // Baris 2..lastRow (Kolom A - H)
       var colCBackgrounds = sheet.getRange(2, 3, numRows, 1).getBackgrounds();
 
       // Baca Data Validation maksimal 5 baris pertama (dan hanya kolom F jika dropdown CASE sudah didapat)
@@ -228,6 +222,7 @@ function doGet(e) {
       totalRecords: records.length,
       sheetStats: sheetStats,
       meta: {
+        activeCsrs: activeCsrs,
         csrFullNames: csrFullNames,
         csrOptions: csrDropdownList,
         caseOptions: caseDropdownList
@@ -294,7 +289,7 @@ function handleCreate_(payload) {
   if (!targetCsr) {
     throw new Error('Parameter sheetName (nama CSR) wajib diisi.');
   }
-  if (IGNORED_SHEETS.indexOf(targetCsr) !== -1) {
+  if (isIgnoredSheet_(targetCsr)) {
     throw new Error('Sheet ' + targetCsr + ' termasuk dalam daftar sheet yang diabaikan.');
   }
 
@@ -982,26 +977,42 @@ function copyDropdownValidationsToRow_(sheet, refRow, targetRow) {
   } catch (ignore) {}
 }
 
-function buildSheetMap_(ss) {
-  var map = {};
-  var sheets = ss.getSheets();
-  for (var i = 0; i < sheets.length; i++) {
-    map[sheets[i].getName().trim().toLowerCase()] = sheets[i];
+function isIgnoredSheet_(sheetName) {
+  var lower = String(sheetName || '').trim().toLowerCase();
+  if (!lower) return true;
+  if (lower.indexOf('indihome') !== -1) return true;
+  for (var i = 0; i < IGNORED_SHEETS.length; i++) {
+    if (IGNORED_SHEETS[i].toLowerCase() === lower) {
+      return true;
+    }
   }
-  return map;
+  return false;
+}
+
+function isValidCsrTransactionSheet_(headerRow) {
+  var joined = '';
+  for (var i = 0; i < headerRow.length; i++) {
+    joined += ' ' + String(headerRow[i] || '').trim().toUpperCase();
+  }
+  return (
+    joined.indexOf('BERKAS') !== -1 ||
+    joined.indexOf('MSSISDN') !== -1 ||
+    joined.indexOf('MSISDN') !== -1 ||
+    joined.indexOf('DIKEMBALIKAN') !== -1
+  );
 }
 
 function readChunkedCache_() {
   try {
     var cache = CacheService.getScriptCache();
-    var countStr = cache.get('kkm_cache_chunks_v1');
+    var countStr = cache.get('kkm_cache_chunks_v2');
     if (!countStr) return null;
     var count = Number(countStr);
     if (!count || count < 1) return null;
 
     var keys = [];
     for (var i = 0; i < count; i++) {
-      keys.push('kkm_cache_part_v1_' + i);
+      keys.push('kkm_cache_part_v2_' + i);
     }
     var parts = cache.getAll(keys);
     var combined = '';
@@ -1025,15 +1036,15 @@ function writeChunkedCache_(jsonStr, ttlSeconds) {
 
     var batch = {};
     for (var i = 0; i < totalChunks; i++) {
-      batch['kkm_cache_part_v1_' + i] = jsonStr.slice(i * chunkSize, (i + 1) * chunkSize);
+      batch['kkm_cache_part_v2_' + i] = jsonStr.slice(i * chunkSize, (i + 1) * chunkSize);
     }
-    batch['kkm_cache_chunks_v1'] = String(totalChunks);
+    batch['kkm_cache_chunks_v2'] = String(totalChunks);
     cache.putAll(batch, ttlSeconds || 45);
   } catch (ignore) {}
 }
 
 function invalidateKkmCache_() {
   try {
-    CacheService.getScriptCache().remove('kkm_cache_chunks_v1');
+    CacheService.getScriptCache().remove('kkm_cache_chunks_v2');
   } catch (ignore) {}
 }
