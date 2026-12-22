@@ -40,7 +40,7 @@ export default function LoginScreen({ onLogin, isLoggingIn }) {
 
   return (
     <div className="flex min-h-screen flex-col justify-center bg-gradient-to-br from-slate-100 via-white to-red-50/60 px-4 py-10 sm:px-6">
-      <div className="mx-auto w-full max-w-md">
+      <div className="mx-auto w-full max-w-lg">
         {/* Card Utama */}
         <div className="overflow-hidden rounded-3xl border border-slate-200/80 bg-white shadow-xl shadow-slate-200/60">
           {/* Top Bar Merah */}
@@ -73,50 +73,89 @@ export default function LoginScreen({ onLogin, isLoggingIn }) {
               <label className="mb-2 block text-xs font-bold uppercase tracking-wider text-slate-500">
                 Pilih Akun
               </label>
-              <div className="grid grid-cols-3 gap-2.5">
-                {LOGIN_ACCOUNTS.map((acc) => {
+              <div className="space-y-2.5">
+                {LOGIN_ACCOUNTS.filter((acc) => acc.role === 'admin').map((acc) => {
                   const isSelected = acc.id === selectedAccount.id;
-                  const Icon = acc.role === 'admin' ? UserCog : UserCheck;
                   return (
                     <button
                       key={acc.id}
                       type="button"
                       disabled={isLoggingIn}
                       onClick={() => handleSelectAccount(acc.id)}
-                      className={`flex flex-col items-center gap-1.5 rounded-2xl border p-3 text-center transition ${
+                      className={`flex w-full items-center justify-between gap-3 rounded-2xl border p-3 text-left transition ${
                         isSelected
                           ? 'border-[#ec2028] bg-red-50/70 ring-2 ring-red-100'
                           : 'border-slate-200 bg-slate-50/50 hover:border-slate-300 hover:bg-white'
                       }`}
                     >
-                      <div
-                        className={`flex h-9 w-9 items-center justify-center rounded-xl ${
-                          isSelected
-                            ? 'bg-[#ec2028] text-white shadow-xs'
-                            : 'bg-white text-slate-500 ring-1 ring-slate-200'
-                        }`}
-                      >
-                        <Icon className="h-4 w-4" />
+                      <div className="flex items-center gap-3">
+                        <div
+                          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
+                            isSelected
+                              ? 'bg-[#ec2028] text-white shadow-xs'
+                              : 'bg-white text-slate-500 ring-1 ring-slate-200'
+                          }`}
+                        >
+                          <UserCog className="h-4 w-4" />
+                        </div>
+                        <div>
+                          <div
+                            className={`text-xs font-bold ${
+                              isSelected ? 'text-[#c8141c]' : 'text-slate-800'
+                            }`}
+                          >
+                            {acc.name}
+                          </div>
+                          <div className="text-[11px] text-slate-500">
+                            Akses penuh monitoring & pengelolaan data
+                          </div>
+                        </div>
                       </div>
-                      <span
-                        className={`text-xs font-bold ${
-                          isSelected ? 'text-[#c8141c]' : 'text-slate-800'
-                        }`}
-                      >
-                        {acc.name}
-                      </span>
-                      <span
-                        className={`rounded-md px-1.5 py-0.5 text-[9px] font-extrabold ${
-                          acc.role === 'admin'
-                            ? 'bg-slate-900 text-white'
-                            : 'bg-red-100 text-[#c8141c]'
-                        }`}
-                      >
+                      <span className="rounded-md bg-slate-900 px-2 py-0.5 text-[10px] font-extrabold text-white">
                         {acc.badge}
                       </span>
                     </button>
                   );
                 })}
+
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  {LOGIN_ACCOUNTS.filter((acc) => acc.role !== 'admin').map((acc) => {
+                    const isSelected = acc.id === selectedAccount.id;
+                    return (
+                      <button
+                        key={acc.id}
+                        type="button"
+                        disabled={isLoggingIn}
+                        onClick={() => handleSelectAccount(acc.id)}
+                        className={`flex flex-col items-center gap-1.5 rounded-2xl border p-3 text-center transition ${
+                          isSelected
+                            ? 'border-[#ec2028] bg-red-50/70 ring-2 ring-red-100'
+                            : 'border-slate-200 bg-slate-50/50 hover:border-slate-300 hover:bg-white'
+                        }`}
+                      >
+                        <div
+                          className={`flex h-9 w-9 items-center justify-center rounded-xl ${
+                            isSelected
+                              ? 'bg-[#ec2028] text-white shadow-xs'
+                              : 'bg-white text-slate-500 ring-1 ring-slate-200'
+                          }`}
+                        >
+                          <UserCheck className="h-4 w-4" />
+                        </div>
+                        <span
+                          className={`text-xs font-bold ${
+                            isSelected ? 'text-[#c8141c]' : 'text-slate-800'
+                          }`}
+                        >
+                          {acc.name}
+                        </span>
+                        <span className="rounded-md bg-red-100 px-1.5 py-0.5 text-[9px] font-extrabold text-[#c8141c]">
+                          {acc.badge}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             </div>
 

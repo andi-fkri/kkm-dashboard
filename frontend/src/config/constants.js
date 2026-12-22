@@ -84,7 +84,7 @@ export const COMMON_CASES = [
   'P57-Permintaan Blokir atas Permintaan Pelanggan'
 ];
 
-// Daftar 3 akun login: 1 Admin + 2 Petugas FOS (Werren & Helena)
+// Daftar 5 akun login: 1 Admin + 4 Petugas FOS (Werren, Helena, Carolina, Stevania)
 export const LOGIN_ACCOUNTS = [
   {
     id: 'admin',
@@ -112,14 +112,33 @@ export const LOGIN_ACCOUNTS = [
     description: 'Akun Petugas FOS — Input temuan KKM & tandai selesai (DONE)',
     defaultFos: 'Helena',
     pin: import.meta.env.VITE_FOS_HELENA_PIN || '2027'
+  },
+  {
+    id: 'carolina',
+    name: 'Carolina',
+    role: 'fos',
+    badge: 'FOS',
+    description: 'Akun Petugas FOS — Input temuan KKM & tandai selesai (DONE)',
+    defaultFos: 'Carolina',
+    pin: import.meta.env.VITE_FOS_CAROLINA_PIN || '2028'
+  },
+  {
+    id: 'stevania',
+    name: 'Stevania',
+    role: 'fos',
+    badge: 'FOS',
+    description: 'Akun Petugas FOS — Input temuan KKM & tandai selesai (DONE)',
+    defaultFos: 'Stevania',
+    pin: import.meta.env.VITE_FOS_STEVANIA_PIN || '2029'
   }
 ];
 
-export const FOS_LIST = ['Werren', 'Helena'];
+export const FOS_LIST = ['Werren', 'Helena', 'Carolina', 'Stevania'];
 
 export const TELEGRAM_USERNAMES = {
   lidya: 'lidyaryana',
   carol: 'cscarolin',
+  carolina: 'cscarolin',
   patricia: 'ptriciiaaa',
   veren: 'verenaurell',
   azmilah: 'azmilahhanai',

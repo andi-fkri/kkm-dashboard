@@ -242,7 +242,7 @@ export function computeDashboardStats(records, selectedCsr = 'ALL', activeCsrs =
 }
 
 export function buildWhatsAppReminder(csrName, items) {
-  const fosNames = Array.from(new Set(items.map((i) => i.fos).filter(Boolean))).join(' / ') || 'Werren / Helena';
+  const fosNames = Array.from(new Set(items.map((i) => i.fos).filter(Boolean))).join(' / ') || 'Werren / Helena / Carolina / Stevania';
   const lines = [
     `*REMINDER KKM BELUM LENGKAP — GRAPARI MANADO*`,
     `Halo *${csrName}*, mohon tindak lanjut kelengkapan dokumen berkas KKM berikut (${items.length} berkas):`,
