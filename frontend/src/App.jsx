@@ -63,7 +63,10 @@ export default function App() {
   const [sheetMeta, setSheetMeta] = useState(
     () => initialSnapshot?.meta || { csrFullNames: {}, csrOptions: [], caseOptions: [] }
   );
-  const [connectionMode, setConnectionMode] = useState(() => initialSnapshot?.mode || 'demo');
+  const [connectionMode, setConnectionMode] = useState(
+    () => initialSnapshot?.mode || (getGasWebAppUrl() ? 'live' : 'demo')
+  );
+  const [syncError, setSyncError] = useState('');
   const [lastSyncedAt, setLastSyncedAt] = useState(() => initialSnapshot?.syncedAt || null);
   const [isSyncing, setIsSyncing] = useState(false);
   const [isLoggingIn, setIsLoggingIn] = useState(false);
@@ -96,6 +99,7 @@ export default function App() {
       const targetYear = year || activeSyncYearRef.current || getDefaultMonitoringYear();
       activeSyncYearRef.current = targetYear;
       setIsSyncing(true);
+      setSyncError('');
       try {
         const result = await fetchKkmData({ fresh, year: targetYear });
         if (activeSyncYearRef.current !== targetYear) {
@@ -116,7 +120,9 @@ export default function App() {
         }
         return true;
       } catch (err) {
-        showToast('error', err.message || 'Gagal mengambil data KKM.');
+        const msg = err.message || 'Gagal mengambil data KKM.';
+        setSyncError(msg);
+        showToast('error', msg);
         return false;
       } finally {
         setIsSyncing(false);
@@ -445,14 +451,47 @@ export default function App() {
       />
 
       <main className="mx-auto max-w-7xl space-y-6 px-4 pt-6 sm:px-6 lg:px-8">
-        {/* Banner info jika masih mode demo */}
-        {connectionMode === 'demo' && (
+        {/* Banner error jika sinkronisasi ke Google Apps Script gagal */}
+        {syncError && (
+          <div className="flex flex-col gap-2 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-900 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-2">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+              <div>
+                <span className="font-bold">{syncError}</span>
+                <p className="mt-0.5 text-[11px] text-rose-700">
+                  Jika muncul error HTTP 403, pastikan di Google Apps Script pengaturan{' '}
+                  <strong>Who has access (Siapa yang memiliki akses)</strong> diatur ke{' '}
+                  <strong>Anyone (Siapa saja)</strong> dan sudah di-deploy ke versi terbaru.
+                </p>
+              </div>
+            </div>
+            <div className="flex shrink-0 items-center gap-2 self-start sm:self-auto">
+              <button
+                type="button"
+                onClick={() => setShowSettingsModal(true)}
+                className="rounded-lg border border-rose-300 bg-white px-3 py-1.5 text-[11px] font-bold text-rose-700 transition hover:bg-rose-100"
+              >
+                Cek URL API
+              </button>
+              <button
+                type="button"
+                onClick={() => loadData({ silent: false, fresh: true, year: filters.year })}
+                className="rounded-lg bg-rose-600 px-3 py-1.5 text-[11px] font-bold text-white transition hover:bg-rose-700"
+              >
+                Coba Sync Ulang
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Banner info hanya jika URL Apps Script memang belum diisi */}
+        {!syncError && connectionMode === 'demo' && !getGasWebAppUrl() && (
           <div className="flex flex-col gap-2 rounded-2xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-xs text-amber-900 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-center gap-2">
               <Info className="h-4 w-4 shrink-0 text-amber-600" />
               <span>
                 Anda sedang melihat <strong>Mode Demo</strong> dengan data simulasi GraPARI Manado.
-                Hubungkan URL Web App Google Apps Script untuk <strong>Two-Way Sync</strong> langsung ke Spreadsheet.
+                Hubungkan URL Web App Google Apps Script untuk mengambil data langsung dari Spreadsheet.
               </span>
             </div>
             <button
