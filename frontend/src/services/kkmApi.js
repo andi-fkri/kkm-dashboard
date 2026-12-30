@@ -1,4 +1,4 @@
-import { STORAGE_KEYS } from '../config/constants';
+import { STORAGE_KEYS, getDefaultMonitoringYear } from '../config/constants';
 import { MOCK_KKM_RECORDS } from '../data/mockData';
 
 export function getGasWebAppUrl() {
@@ -19,9 +19,9 @@ export function setGasWebAppUrl(url) {
   }
 }
 
-export function getCachedKkmSnapshot() {
+export function getCachedKkmSnapshot(year = getDefaultMonitoringYear()) {
   try {
-    const raw = localStorage.getItem(STORAGE_KEYS.CACHED_SNAPSHOT);
+    const raw = localStorage.getItem(`${STORAGE_KEYS.CACHED_SNAPSHOT}_${year}`);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     if (!parsed || !Array.isArray(parsed.data)) return null;
@@ -31,32 +31,39 @@ export function getCachedKkmSnapshot() {
   }
 }
 
-export function saveCachedKkmSnapshot(snapshot) {
+export function saveCachedKkmSnapshot(snapshot, year = snapshot?.year || getDefaultMonitoringYear()) {
   try {
-    localStorage.setItem(STORAGE_KEYS.CACHED_SNAPSHOT, JSON.stringify(snapshot));
+    localStorage.setItem(`${STORAGE_KEYS.CACHED_SNAPSHOT}_${year}`, JSON.stringify(snapshot));
   } catch {
     // ignore storage quota errors
   }
 }
 
-export async function fetchKkmData({ fresh = false } = {}) {
+export async function fetchKkmData({ fresh = false, year = getDefaultMonitoringYear() } = {}) {
   const url = getGasWebAppUrl();
   if (!url) {
+    const filteredMock = MOCK_KKM_RECORDS.filter((r) =>
+      String(r.tglBerkas || '').startsWith(String(year))
+    );
     return {
       mode: 'demo',
+      year,
       syncedAt: new Date().toISOString(),
       sheetStats: [],
       meta: {},
-      data: MOCK_KKM_RECORDS
+      data: filteredMock
     };
   }
 
   const separator = url.includes('?') ? '&' : '?';
   const freshParam = fresh ? 'fresh=1&' : '';
-  const res = await fetch(`${url}${separator}${freshParam}t=${Date.now()}`, {
-    method: 'GET',
-    redirect: 'follow'
-  });
+  const res = await fetch(
+    `${url}${separator}year=${encodeURIComponent(year)}&${freshParam}t=${Date.now()}`,
+    {
+      method: 'GET',
+      redirect: 'follow'
+    }
+  );
 
   if (!res.ok) {
     throw new Error(`Gagal terhubung ke Google Apps Script (HTTP ${res.status})`);
@@ -67,15 +74,17 @@ export async function fetchKkmData({ fresh = false } = {}) {
     throw new Error(json.message || 'Gagal membaca data dari Google Spreadsheet');
   }
 
+  const resolvedYear = String(json.year || year);
   const result = {
     mode: 'live',
+    year: resolvedYear,
     syncedAt: json.syncedAt || new Date().toISOString(),
     sheetStats: Array.isArray(json.sheetStats) ? json.sheetStats : [],
     meta: json.meta || {},
     data: Array.isArray(json.data) ? json.data : []
   };
 
-  saveCachedKkmSnapshot(result);
+  saveCachedKkmSnapshot(result, resolvedYear);
   return result;
 }
 

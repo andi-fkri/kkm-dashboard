@@ -7,9 +7,14 @@
  * ============================================================================
  */
 
-var SPREADSHEET_ID = '1SNAO5g7Q5d8UdYuc-LqfROXfCVk4kAjDy7rHQntahQE';
+var SPREADSHEETS_BY_YEAR = {
+  '2026': '1SNAO5g7Q5d8UdYuc-LqfROXfCVk4kAjDy7rHQntahQE',
+  '2027': '1QnrGhOSeEZ5l7SFUjuSeHhkLON4-oipcs9_DeoVXHKA'
+};
 
-var IGNORED_SHEETS = ['Indihome', 'ALL CSR'];
+var SPREADSHEET_ID = SPREADSHEETS_BY_YEAR['2026'];
+
+var IGNORED_SHEETS = ['Indihome', 'Approval SPV', 'ALL CSR'];
 
 var MONTH_NAMES_ID = [
   'JANUARI',
@@ -31,9 +36,11 @@ var MONTH_NAMES_ID = [
  */
 function doGet(e) {
   try {
+    var requestedYear = e && e.parameter ? e.parameter.year : '';
+    var targetYear = resolveTargetYear_(requestedYear);
     var forceFresh = e && e.parameter && String(e.parameter.fresh) === '1';
     if (!forceFresh) {
-      var cachedJson = readChunkedCache_();
+      var cachedJson = readChunkedCache_(targetYear);
       if (cachedJson) {
         return ContentService
           .createTextOutput(cachedJson)
@@ -41,7 +48,7 @@ function doGet(e) {
       }
     }
 
-    var ss = getTargetSpreadsheet_();
+    var ss = getTargetSpreadsheet_(targetYear);
     var tz = ss.getSpreadsheetTimeZone() || 'Asia/Makassar';
     var allSheets = ss.getSheets();
     var activeCsrs = [];
@@ -217,6 +224,8 @@ function doGet(e) {
 
     var responsePayload = JSON.stringify({
       status: 'success',
+      year: targetYear,
+      availableYears: ['2027', '2026'],
       spreadsheetId: ss.getId(),
       syncedAt: new Date().toISOString(),
       totalRecords: records.length,
@@ -230,7 +239,7 @@ function doGet(e) {
       data: records
     });
 
-    writeChunkedCache_(responsePayload, 45);
+    writeChunkedCache_(responsePayload, 45, targetYear);
 
     return ContentService
       .createTextOutput(responsePayload)
@@ -253,15 +262,17 @@ function doPost(e) {
 
     var payload = parsePostPayload_(e);
     var action = String(payload.action || '').trim();
+    var yearFromDate = payload.tglBerkas ? String(payload.tglBerkas).trim().slice(0, 4) : '';
+    var targetYear = resolveTargetYear_(payload.year || yearFromDate);
 
     if (action === 'create') {
-      var createRes = handleCreate_(payload);
-      invalidateKkmCache_();
+      var createRes = handleCreate_(payload, targetYear);
+      invalidateKkmCache_(targetYear);
       return createJsonResponse_(createRes);
     }
     if (action === 'update_status') {
-      var updateRes = handleUpdateStatus_(payload);
-      invalidateKkmCache_();
+      var updateRes = handleUpdateStatus_(payload, targetYear);
+      invalidateKkmCache_(targetYear);
       return createJsonResponse_(updateRes);
     }
 
@@ -284,7 +295,7 @@ function doPost(e) {
 /**
  * Menambahkan temuan KKM baru ke sheet CSR pada blok bulan yang sesuai.
  */
-function handleCreate_(payload) {
+function handleCreate_(payload, targetYear) {
   var targetCsr = String(payload.sheetName || payload.csrAlias || '').trim();
   if (!targetCsr) {
     throw new Error('Parameter sheetName (nama CSR) wajib diisi.');
@@ -293,7 +304,8 @@ function handleCreate_(payload) {
     throw new Error('Sheet ' + targetCsr + ' termasuk dalam daftar sheet yang diabaikan.');
   }
 
-  var ss = getTargetSpreadsheet_();
+  var resolvedYear = resolveTargetYear_(targetYear || payload.year);
+  var ss = getTargetSpreadsheet_(resolvedYear);
   var tz = ss.getSpreadsheetTimeZone() || 'Asia/Makassar';
   var sheet = findSheetCaseInsensitive_(ss, targetCsr);
   if (!sheet) {
@@ -395,7 +407,7 @@ function handleCreate_(payload) {
 /**
  * Menandai berkas selesai: menghapus warna merah di kolom C dan mengisi kolom H = "DONE".
  */
-function handleUpdateStatus_(payload) {
+function handleUpdateStatus_(payload, targetYear) {
   var targetCsr = String(payload.sheetName || payload.csrAlias || '').trim();
   var targetMsisdn = normalizeMsisdn_(payload.msisdn);
   var targetCase = String(payload.caseType || '').trim().toLowerCase();
@@ -406,7 +418,8 @@ function handleUpdateStatus_(payload) {
     throw new Error('Parameter sheetName dan msisdn wajib diisi untuk update_status.');
   }
 
-  var ss = getTargetSpreadsheet_();
+  var resolvedYear = resolveTargetYear_(targetYear || payload.year);
+  var ss = getTargetSpreadsheet_(resolvedYear);
   var sheet = findSheetCaseInsensitive_(ss, targetCsr);
   if (!sheet) {
     throw new Error('Sheet untuk CSR "' + targetCsr + '" tidak ditemukan.');
@@ -483,12 +496,23 @@ function handleUpdateStatus_(payload) {
  * HELPER FUNCTIONS
  * ========================================================================== */
 
-function getTargetSpreadsheet_() {
+function resolveTargetYear_(requestedYear) {
+  var candidate = String(requestedYear || '').trim();
+  if (candidate && SPREADSHEETS_BY_YEAR[candidate]) {
+    return candidate;
+  }
+  var currentYear = Number(Utilities.formatDate(new Date(), 'Asia/Makassar', 'yyyy'));
+  return currentYear >= 2027 ? '2027' : '2026';
+}
+
+function getTargetSpreadsheet_(yearKey) {
+  var resolvedYear = resolveTargetYear_(yearKey);
+  var targetId = SPREADSHEETS_BY_YEAR[resolvedYear] || SPREADSHEET_ID;
   try {
-    return SpreadsheetApp.openById(SPREADSHEET_ID);
+    return SpreadsheetApp.openById(targetId);
   } catch (e) {
     var active = SpreadsheetApp.getActiveSpreadsheet();
-    if (active) return active;
+    if (active && active.getId() === targetId) return active;
     throw e;
   }
 }
@@ -980,9 +1004,11 @@ function copyDropdownValidationsToRow_(sheet, refRow, targetRow) {
 function isIgnoredSheet_(sheetName) {
   var lower = String(sheetName || '').trim().toLowerCase();
   if (!lower) return true;
-  if (lower.indexOf('indihome') !== -1) return true;
+  var normalized = lower.replace(/[_\s]+/g, ' ');
+  if (normalized.indexOf('indihome') !== -1) return true;
+  if (normalized.indexOf('approval spv') !== -1) return true;
   for (var i = 0; i < IGNORED_SHEETS.length; i++) {
-    if (IGNORED_SHEETS[i].toLowerCase() === lower) {
+    if (IGNORED_SHEETS[i].toLowerCase() === normalized) {
       return true;
     }
   }
@@ -1002,17 +1028,18 @@ function isValidCsrTransactionSheet_(headerRow) {
   );
 }
 
-function readChunkedCache_() {
+function readChunkedCache_(yearKey) {
   try {
+    var yr = resolveTargetYear_(yearKey);
     var cache = CacheService.getScriptCache();
-    var countStr = cache.get('kkm_cache_chunks_v2');
+    var countStr = cache.get('kkm_cache_chunks_v3_' + yr);
     if (!countStr) return null;
     var count = Number(countStr);
     if (!count || count < 1) return null;
 
     var keys = [];
     for (var i = 0; i < count; i++) {
-      keys.push('kkm_cache_part_v2_' + i);
+      keys.push('kkm_cache_part_v3_' + yr + '_' + i);
     }
     var parts = cache.getAll(keys);
     var combined = '';
@@ -1026,9 +1053,10 @@ function readChunkedCache_() {
   }
 }
 
-function writeChunkedCache_(jsonStr, ttlSeconds) {
+function writeChunkedCache_(jsonStr, ttlSeconds, yearKey) {
   try {
     if (!jsonStr) return;
+    var yr = resolveTargetYear_(yearKey);
     var cache = CacheService.getScriptCache();
     var chunkSize = 90000; // Batas CacheService 100KB per key
     var totalChunks = Math.ceil(jsonStr.length / chunkSize);
@@ -1036,15 +1064,16 @@ function writeChunkedCache_(jsonStr, ttlSeconds) {
 
     var batch = {};
     for (var i = 0; i < totalChunks; i++) {
-      batch['kkm_cache_part_v2_' + i] = jsonStr.slice(i * chunkSize, (i + 1) * chunkSize);
+      batch['kkm_cache_part_v3_' + yr + '_' + i] = jsonStr.slice(i * chunkSize, (i + 1) * chunkSize);
     }
-    batch['kkm_cache_chunks_v2'] = String(totalChunks);
+    batch['kkm_cache_chunks_v3_' + yr] = String(totalChunks);
     cache.putAll(batch, ttlSeconds || 45);
   } catch (ignore) {}
 }
 
-function invalidateKkmCache_() {
+function invalidateKkmCache_(yearKey) {
   try {
-    CacheService.getScriptCache().remove('kkm_cache_chunks_v2');
+    var yr = resolveTargetYear_(yearKey);
+    CacheService.getScriptCache().remove('kkm_cache_chunks_v3_' + yr);
   } catch (ignore) {}
 }

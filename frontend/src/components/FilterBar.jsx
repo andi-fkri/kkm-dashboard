@@ -1,11 +1,12 @@
 import React from 'react';
 import { Calendar, Filter, RefreshCw, RotateCcw, UserCheck, Users } from 'lucide-react';
-import { ACTIVE_CSRS, FOS_LIST, MONTH_OPTIONS } from '../config/constants';
+import { ACTIVE_CSRS, AVAILABLE_YEARS, FOS_LIST, MONTH_OPTIONS } from '../config/constants';
 
 export default function FilterBar({
   filters,
   csrList = ACTIVE_CSRS,
   onChangeFilter,
+  onChangeYear,
   onResetFilters,
   onSync,
   isSyncing,
@@ -28,7 +29,27 @@ export default function FilterBar({
   return (
     <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
       <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
-        <div className="grid flex-1 grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid flex-1 grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          {/* Filter Tahun (2027 / 2026) */}
+          <div>
+            <label className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-slate-600">
+              <Calendar className="h-3.5 w-3.5 text-[#ec2028]" />
+              <span>Tahun</span>
+            </label>
+            <select
+              value={filters.year}
+              disabled={isSyncing}
+              onChange={(e) => onChangeYear(e.target.value)}
+              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-bold text-slate-800 outline-none transition focus:border-[#ec2028] focus:bg-white focus:ring-2 focus:ring-red-100 disabled:opacity-60"
+            >
+              {AVAILABLE_YEARS.map((yr) => (
+                <option key={yr} value={yr}>
+                  {yr}
+                </option>
+              ))}
+            </select>
+          </div>
+
           {/* Filter Bulan */}
           <div>
             <label className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-slate-600">

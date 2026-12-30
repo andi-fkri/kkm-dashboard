@@ -1,4 +1,24 @@
-export const SPREADSHEET_ID = '1SNAO5g7Q5d8UdYuc-LqfROXfCVk4kAjDy7rHQntahQE';
+export const SPREADSHEETS_BY_YEAR = {
+  '2026': '1SNAO5g7Q5d8UdYuc-LqfROXfCVk4kAjDy7rHQntahQE',
+  '2027': '1QnrGhOSeEZ5l7SFUjuSeHhkLON4-oipcs9_DeoVXHKA'
+};
+
+export const AVAILABLE_YEARS = ['2027', '2026'];
+
+export function getDefaultMonitoringYear() {
+  try {
+    const yearStr = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Makassar',
+      year: 'numeric'
+    }).format(new Date());
+    const yearNum = Number(yearStr);
+    return yearNum >= 2027 ? '2027' : '2026';
+  } catch {
+    return new Date().getFullYear() >= 2027 ? '2027' : '2026';
+  }
+}
+
+export const SPREADSHEET_ID = SPREADSHEETS_BY_YEAR['2026'];
 
 export const ACTIVE_CSRS = [
   'Patricia',
@@ -15,7 +35,7 @@ export const ACTIVE_CSRS = [
   'Helena'
 ];
 
-export const IGNORED_SHEETS = ['Gabriela', 'Nivensia', 'Indihome', 'ALL CSR'];
+export const IGNORED_SHEETS = ['Indihome', 'Approval SPV', 'ALL CSR'];
 
 export const MONTH_OPTIONS = [
   'JANUARI',

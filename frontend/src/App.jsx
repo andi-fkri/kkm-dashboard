@@ -10,7 +10,14 @@ import TransactionsTable from './components/TransactionsTable';
 import InputFindingModal from './components/InputFindingModal';
 import LoginScreen from './components/LoginScreen';
 import SettingsModal from './components/SettingsModal';
-import { ACTIVE_CSRS, COMMON_CASES, DEFAULT_FOS_NAME, LOGIN_ACCOUNTS, STORAGE_KEYS } from './config/constants';
+import {
+  ACTIVE_CSRS,
+  COMMON_CASES,
+  DEFAULT_FOS_NAME,
+  LOGIN_ACCOUNTS,
+  STORAGE_KEYS,
+  getDefaultMonitoringYear
+} from './config/constants';
 import {
   createKkmFinding,
   fetchKkmData,
@@ -40,8 +47,16 @@ export default function App() {
     }
   });
 
+  const [filters, setFilters] = useState(() => ({
+    year: getDefaultMonitoringYear(),
+    month: 'ALL',
+    csr: 'ALL',
+    fos: 'ALL',
+    status: 'ALL'
+  }));
+
   const [initialSnapshot] = useState(() =>
-    currentAccountId ? getCachedKkmSnapshot() : null
+    currentAccountId ? getCachedKkmSnapshot(getDefaultMonitoringYear()) : null
   );
   const [records, setRecords] = useState(() => initialSnapshot?.data || []);
   const [sheetStats, setSheetStats] = useState(() => initialSnapshot?.sheetStats || []);
@@ -56,6 +71,7 @@ export default function App() {
   const [updatingId, setUpdatingId] = useState('');
   const [toast, setToast] = useState(null);
   const skipNextMountSyncRef = useRef(false);
+  const activeSyncYearRef = useRef(filters.year);
 
   const currentAccount = useMemo(
     () => LOGIN_ACCOUNTS.find((a) => a.id === currentAccountId) || null,
@@ -64,13 +80,6 @@ export default function App() {
 
   const role = currentAccount ? 'admin' : 'viewer';
   const fosName = currentAccount?.defaultFos || DEFAULT_FOS_NAME;
-
-  const [filters, setFilters] = useState({
-    month: 'ALL',
-    csr: 'ALL',
-    fos: 'ALL',
-    status: 'ALL'
-  });
 
   const [showInputModal, setShowInputModal] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
@@ -83,10 +92,15 @@ export default function App() {
   }, []);
 
   const loadData = useCallback(
-    async ({ silent = false, fresh = false } = {}) => {
+    async ({ silent = false, fresh = false, year } = {}) => {
+      const targetYear = year || activeSyncYearRef.current || getDefaultMonitoringYear();
+      activeSyncYearRef.current = targetYear;
       setIsSyncing(true);
       try {
-        const result = await fetchKkmData({ fresh });
+        const result = await fetchKkmData({ fresh, year: targetYear });
+        if (activeSyncYearRef.current !== targetYear) {
+          return false;
+        }
         setRecords(result.data);
         setSheetStats(result.sheetStats || []);
         setSheetMeta(result.meta || { csrFullNames: {}, csrOptions: [], caseOptions: [] });
@@ -96,8 +110,8 @@ export default function App() {
           showToast(
             'success',
             result.mode === 'live'
-              ? `Berhasil sinkronisasi ${result.data.length} data dari Google Sheets.`
-              : `Memuat ${result.data.length} data simulasi (Mode Demo).`
+              ? `Berhasil sinkronisasi ${result.data.length} data (${targetYear}) dari Google Sheets.`
+              : `Memuat ${result.data.length} data simulasi ${targetYear} (Mode Demo).`
           );
         }
         return true;
@@ -117,7 +131,7 @@ export default function App() {
         skipNextMountSyncRef.current = false;
         return;
       }
-      loadData({ silent: true, fresh: false });
+      loadData({ silent: true, fresh: false, year: activeSyncYearRef.current });
     }
   }, [currentAccountId, loadData]);
 
@@ -217,14 +231,55 @@ export default function App() {
     setFilters((prev) => ({ ...prev, [key]: value }));
   };
 
+  const handleChangeYear = async (newYear) => {
+    activeSyncYearRef.current = newYear;
+    setFilters({
+      year: newYear,
+      month: 'ALL',
+      csr: 'ALL',
+      fos: 'ALL',
+      status: 'ALL'
+    });
+
+    const cached = getCachedKkmSnapshot(newYear);
+    if (cached) {
+      setRecords(cached.data || []);
+      setSheetStats(cached.sheetStats || []);
+      setSheetMeta(cached.meta || { csrFullNames: {}, csrOptions: [], caseOptions: [] });
+      setConnectionMode(cached.mode || 'demo');
+      setLastSyncedAt(cached.syncedAt || null);
+      await loadData({ silent: true, fresh: false, year: newYear });
+    } else {
+      setRecords([]);
+      setSheetStats([]);
+      setSheetMeta({ csrFullNames: {}, csrOptions: [], caseOptions: [] });
+      await loadData({ silent: false, fresh: false, year: newYear });
+    }
+  };
+
   const handleResetFilters = () => {
-    setFilters({ month: 'ALL', csr: 'ALL', fos: 'ALL', status: 'ALL' });
+    setFilters((prev) => ({
+      year: prev.year,
+      month: 'ALL',
+      csr: 'ALL',
+      fos: 'ALL',
+      status: 'ALL'
+    }));
   };
 
   const handleLoginSuccess = async (account) => {
     setIsLoggingIn(true);
     try {
-      await loadData({ silent: false, fresh: false });
+      const targetYear = getDefaultMonitoringYear();
+      activeSyncYearRef.current = targetYear;
+      setFilters({
+        year: targetYear,
+        month: 'ALL',
+        csr: 'ALL',
+        fos: 'ALL',
+        status: 'ALL'
+      });
+      await loadData({ silent: false, fresh: false, year: targetYear });
       skipNextMountSyncRef.current = true;
       setCurrentAccountId(account.id);
       try {
@@ -234,7 +289,7 @@ export default function App() {
         // ignore
       }
       const label = account.role === 'admin' ? 'Admin' : `FOS (${account.name})`;
-      showToast('success', `Selamat datang, ${label}. Data berhasil disinkronkan.`);
+      showToast('success', `Selamat datang, ${label}. Data tahun ${targetYear} berhasil disinkronkan.`);
     } finally {
       setIsLoggingIn(false);
     }
@@ -243,6 +298,15 @@ export default function App() {
   const handleLogout = () => {
     setCurrentAccountId('');
     setRecords([]);
+    const resetYear = getDefaultMonitoringYear();
+    activeSyncYearRef.current = resetYear;
+    setFilters({
+      year: resetYear,
+      month: 'ALL',
+      csr: 'ALL',
+      fos: 'ALL',
+      status: 'ALL'
+    });
     try {
       sessionStorage.removeItem(STORAGE_KEYS.AUTH_ACCOUNT);
       sessionStorage.removeItem(STORAGE_KEYS.FOS_NAME);
@@ -258,6 +322,7 @@ export default function App() {
     try {
       const payload = {
         ...formPayload,
+        year: filters.year,
         csrAlias: formPayload.sheetName,
         bulan: getMonthNameFromIso(formPayload.tglBerkas),
         isRed: Boolean(formPayload.isIncomplete),
@@ -269,13 +334,17 @@ export default function App() {
       setRecords((prev) => {
         const next = [created, ...prev];
         if (connectionMode === 'live') {
-          saveCachedKkmSnapshot({
-            mode: 'live',
-            syncedAt: new Date().toISOString(),
-            sheetStats,
-            meta: sheetMeta,
-            data: next
-          });
+          saveCachedKkmSnapshot(
+            {
+              mode: 'live',
+              year: filters.year,
+              syncedAt: new Date().toISOString(),
+              sheetStats,
+              meta: sheetMeta,
+              data: next
+            },
+            filters.year
+          );
         }
         return next;
       });
@@ -283,7 +352,7 @@ export default function App() {
       showToast(
         'success',
         res.mode === 'live'
-          ? `Temuan baru untuk ${created.sheetName} berhasil disimpan ke Google Spreadsheet!`
+          ? `Temuan baru untuk ${created.sheetName} berhasil disimpan ke Google Spreadsheet ${filters.year}!`
           : `Temuan baru untuk ${created.sheetName} ditambahkan (Mode Demo Lokal).`
       );
     } catch (err) {
@@ -297,6 +366,7 @@ export default function App() {
     setUpdatingId(item.id);
     try {
       const res = await markKkmDone({
+        year: filters.year,
         sheetName: item.sheetName || item.csrAlias,
         msisdn: item.msisdn,
         caseType: item.caseType,
@@ -310,13 +380,17 @@ export default function App() {
             : r
         );
         if (connectionMode === 'live') {
-          saveCachedKkmSnapshot({
-            mode: 'live',
-            syncedAt: new Date().toISOString(),
-            sheetStats,
-            meta: sheetMeta,
-            data: next
-          });
+          saveCachedKkmSnapshot(
+            {
+              mode: 'live',
+              year: filters.year,
+              syncedAt: new Date().toISOString(),
+              sheetStats,
+              meta: sheetMeta,
+              data: next
+            },
+            filters.year
+          );
         }
         return next;
       });
@@ -324,7 +398,7 @@ export default function App() {
       showToast(
         'success',
         res.mode === 'live'
-          ? `Berkas ${item.msisdn} (${item.csrAlias}) ditandai DONE di Google Spreadsheet!`
+          ? `Berkas ${item.msisdn} (${item.csrAlias}) ditandai DONE di Google Spreadsheet ${filters.year}!`
           : `Berkas ${item.msisdn} (${item.csrAlias}) ditandai DONE (Mode Demo Lokal).`
       );
     } catch (err) {
@@ -337,7 +411,7 @@ export default function App() {
   const handleSaveGasUrl = async (newUrl) => {
     setGasWebAppUrl(newUrl);
     setShowSettingsModal(false);
-    await loadData({ silent: false, fresh: true });
+    await loadData({ silent: false, fresh: true, year: filters.year });
   };
 
   if (!currentAccount) {
@@ -396,8 +470,9 @@ export default function App() {
           filters={filters}
           csrList={activeCsrs}
           onChangeFilter={handleChangeFilter}
+          onChangeYear={handleChangeYear}
           onResetFilters={handleResetFilters}
-          onSync={() => loadData({ silent: false, fresh: true })}
+          onSync={() => loadData({ silent: false, fresh: true, year: filters.year })}
           isSyncing={isSyncing}
           lastSyncedAt={lastSyncedAt}
         />
