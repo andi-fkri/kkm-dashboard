@@ -7,6 +7,7 @@ export default function InputFindingModal({
   isOpen,
   defaultFos,
   csrList = ACTIVE_CSRS,
+  fosList = FOS_LIST,
   csrFullNames = {},
   csrOptions = [],
   caseOptions = [],
@@ -18,6 +19,10 @@ export default function InputFindingModal({
   const availableCsrs = useMemo(
     () => (csrList.length > 0 ? csrList : ACTIVE_CSRS),
     [csrList]
+  );
+  const availableFos = useMemo(
+    () => (fosList.length > 0 ? fosList : FOS_LIST),
+    [fosList]
   );
   const availableCases = useMemo(
     () => (caseOptions.length > 0 ? caseOptions : COMMON_CASES),
@@ -33,7 +38,7 @@ export default function InputFindingModal({
     caseType: availableCases[0] || '',
     catatan: '',
     petugasCsr: csrFullNames[availableCsrs[0]] || availableCsrs[0],
-    fos: defaultFos || 'Werren',
+    fos: availableFos.includes(defaultFos) ? defaultFos : availableFos[0],
     isIncomplete: true
   });
 
@@ -47,15 +52,20 @@ export default function InputFindingModal({
       const syncedCsrName = csrFullNames[targetSheet] || targetSheet;
       const syncedCase =
         availableCases.includes(prev.caseType) ? prev.caseType : (availableCases[0] || '');
+      const syncedFos = availableFos.includes(defaultFos)
+        ? defaultFos
+        : availableFos.includes(prev.fos)
+          ? prev.fos
+          : availableFos[0];
       return {
         ...prev,
         sheetName: targetSheet,
-        fos: defaultFos || prev.fos || 'Werren',
+        fos: syncedFos,
         petugasCsr: syncedCsrName,
         caseType: syncedCase
       };
     });
-  }, [isOpen, defaultFos, csrFullNames, availableCsrs, availableCases]);
+  }, [isOpen, defaultFos, csrFullNames, availableCsrs, availableFos, availableCases]);
 
   if (!isOpen) return null;
 
@@ -284,7 +294,7 @@ export default function InputFindingModal({
                 onChange={(e) => setForm({ ...form, fos: e.target.value })}
                 className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-medium outline-none focus:border-[#ec2028] focus:bg-white"
               >
-                {FOS_LIST.map((fos) => (
+                {availableFos.map((fos) => (
                   <option key={fos} value={fos}>
                     {fos}
                   </option>

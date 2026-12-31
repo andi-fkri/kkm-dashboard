@@ -5,6 +5,7 @@ import { ACTIVE_CSRS, AVAILABLE_YEARS, FOS_LIST, MONTH_OPTIONS } from '../config
 export default function FilterBar({
   filters,
   csrList = ACTIVE_CSRS,
+  fosList = FOS_LIST,
   onChangeFilter,
   onChangeYear,
   onResetFilters,
@@ -102,7 +103,7 @@ export default function FilterBar({
               className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-medium text-slate-800 outline-none transition focus:border-[#ec2028] focus:bg-white focus:ring-2 focus:ring-red-100"
             >
               <option value="ALL">Semua FOS</option>
-              {FOS_LIST.map((fos) => (
+              {fosList.map((fos) => (
                 <option key={fos} value={fos}>
                   {fos}
                 </option>

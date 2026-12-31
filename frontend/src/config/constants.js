@@ -131,6 +131,7 @@ export const LOGIN_ACCOUNTS = [
     badge: 'FOS',
     description: 'Akun Petugas FOS — Input temuan KKM & tandai selesai (DONE)',
     defaultFos: 'Helena',
+    years: ['2026'],
     pin: import.meta.env.VITE_FOS_HELENA_PIN || '2027'
   },
   {
@@ -140,6 +141,7 @@ export const LOGIN_ACCOUNTS = [
     badge: 'FOS',
     description: 'Akun Petugas FOS — Input temuan KKM & tandai selesai (DONE)',
     defaultFos: 'Carolina',
+    years: ['2026', '2027'],
     pin: import.meta.env.VITE_FOS_CAROLINA_PIN || '2028'
   },
   {
@@ -149,11 +151,26 @@ export const LOGIN_ACCOUNTS = [
     badge: 'FOS',
     description: 'Akun Petugas FOS — Input temuan KKM & tandai selesai (DONE)',
     defaultFos: 'Stevania',
+    years: ['2026', '2027'],
     pin: import.meta.env.VITE_FOS_STEVANIA_PIN || '2029'
   }
 ];
 
-export const FOS_LIST = ['Werren', 'Helena', 'Carolina', 'Stevania'];
+export function getLoginAccountsForYear(year = getDefaultMonitoringYear()) {
+  const y = String(year);
+  return LOGIN_ACCOUNTS.filter((acc) => !acc.years || acc.years.includes(y));
+}
+
+export const FOS_LIST_BY_YEAR = {
+  '2026': ['Werren', 'Helena', 'Carolina', 'Stevania'],
+  '2027': ['Werren', 'Carolina', 'Stevania']
+};
+
+export const FOS_LIST = FOS_LIST_BY_YEAR['2026'];
+
+export function getFosListForYear(year = getDefaultMonitoringYear()) {
+  return FOS_LIST_BY_YEAR[String(year)] || FOS_LIST_BY_YEAR['2027'];
+}
 
 export const TELEGRAM_USERNAMES = {
   lidya: 'lidyaryana',

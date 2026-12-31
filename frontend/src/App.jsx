@@ -16,7 +16,8 @@ import {
   DEFAULT_FOS_NAME,
   LOGIN_ACCOUNTS,
   STORAGE_KEYS,
-  getDefaultMonitoringYear
+  getDefaultMonitoringYear,
+  getFosListForYear
 } from './config/constants';
 import {
   createKkmFinding,
@@ -164,6 +165,11 @@ export default function App() {
       return true;
     });
   }, [records, filters]);
+
+  const activeFosList = useMemo(
+    () => getFosListForYear(filters.year),
+    [filters.year]
+  );
 
   const activeCsrs = useMemo(() => {
     if (Array.isArray(sheetMeta?.activeCsrs) && sheetMeta.activeCsrs.length > 0) {
@@ -508,6 +514,7 @@ export default function App() {
         <FilterBar
           filters={filters}
           csrList={activeCsrs}
+          fosList={activeFosList}
           onChangeFilter={handleChangeFilter}
           onChangeYear={handleChangeYear}
           onResetFilters={handleResetFilters}
@@ -549,6 +556,7 @@ export default function App() {
         isOpen={showInputModal}
         defaultFos={fosName}
         csrList={activeCsrs}
+        fosList={activeFosList}
         csrFullNames={csrFullNames}
         csrOptions={csrOptions}
         caseOptions={caseOptions}

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Eye,
   EyeOff,
@@ -9,16 +9,24 @@ import {
   UserCheck,
   UserCog
 } from 'lucide-react';
-import { LOGIN_ACCOUNTS } from '../config/constants';
+import { getDefaultMonitoringYear, getLoginAccountsForYear } from '../config/constants';
 
 export default function LoginScreen({ onLogin, isLoggingIn }) {
-  const [selectedId, setSelectedId] = useState(LOGIN_ACCOUNTS[0].id);
+  const accounts = useMemo(
+    () => getLoginAccountsForYear(getDefaultMonitoringYear()),
+    []
+  );
+  const fosAccounts = useMemo(
+    () => accounts.filter((acc) => acc.role !== 'admin'),
+    [accounts]
+  );
+  const [selectedId, setSelectedId] = useState(accounts[0].id);
   const [pin, setPin] = useState('');
   const [showPin, setShowPin] = useState(false);
   const [error, setError] = useState('');
 
   const selectedAccount =
-    LOGIN_ACCOUNTS.find((acc) => acc.id === selectedId) || LOGIN_ACCOUNTS[0];
+    accounts.find((acc) => acc.id === selectedId) || accounts[0];
 
   const handleSelectAccount = (id) => {
     if (isLoggingIn) return;
@@ -74,7 +82,7 @@ export default function LoginScreen({ onLogin, isLoggingIn }) {
                 Pilih Akun
               </label>
               <div className="space-y-2.5">
-                {LOGIN_ACCOUNTS.filter((acc) => acc.role === 'admin').map((acc) => {
+                {accounts.filter((acc) => acc.role === 'admin').map((acc) => {
                   const isSelected = acc.id === selectedAccount.id;
                   return (
                     <button
@@ -118,8 +126,12 @@ export default function LoginScreen({ onLogin, isLoggingIn }) {
                   );
                 })}
 
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                  {LOGIN_ACCOUNTS.filter((acc) => acc.role !== 'admin').map((acc) => {
+                <div
+                  className={`grid gap-2 ${
+                    fosAccounts.length === 3 ? 'grid-cols-3' : 'grid-cols-2 sm:grid-cols-4'
+                  }`}
+                >
+                  {fosAccounts.map((acc) => {
                     const isSelected = acc.id === selectedAccount.id;
                     return (
                       <button
